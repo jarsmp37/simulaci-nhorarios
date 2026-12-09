@@ -99,6 +99,9 @@
     availableCount: document.getElementById('available-count'),
     subjectSearch: document.getElementById('subject-search'),
     filterTabs: document.querySelectorAll('.filter-tab'),
+    btnAutoMorning: document.getElementById('btn-auto-morning'),
+    btnAutoAfternoon: document.getElementById('btn-auto-afternoon'),
+    autoScheduleMsg: document.getElementById('auto-schedule-msg'),
     subjectsList: document.getElementById('subjects-list'),
     exportTitle: document.getElementById('export-title'),
     exportSubtitle: document.getElementById('export-subtitle'),
@@ -561,9 +564,195 @@
   els.btnClearSchedule.addEventListener('click', () => {
     if (state.selectedGroups.size === 0) return;
     state.selectedGroups.clear();
+    els.autoScheduleMsg.classList.add('hidden');
     renderSubjectsPanel();
     renderScheduleGrid();
   });
+
+  // ==================== GENERADOR AUTOMÁTICO (MAÑANA / TARDE) ====================
+  function sessionsOverlap(groupA, groupB) {
+    for (const sA of groupA.sessions) {
+      for (const sB of groupB.sessions) {
+        if (!sA.days.some((d) => sB.days.includes(d))) continue;
+        if (sA.startMin < sB.endMin && sB.startMin < sA.endMin) return true;
+      }
+    }
+    return false;
+  }
+
+  function scoreGroupForShift(group, mode) {
+    // mode: 'morning' | 'afternoon'
+    let penalty = 0;
+    let totalMin = 0;
+    let count = 0;
+
+    for (const s of group.sessions) {
+      const daysCount = s.days.length || 1;
+      const mid = (s.startMin + s.endMin) / 2;
+      totalMin += mid * daysCount;
+      count += daysCount;
+
+      if (mode === 'morning') {
+        // Penalizar fuertemente clases después de las 14:00 (840 min)
+        if (s.endMin > 840) penalty += (s.endMin - 840) * 3 * daysCount;
+        if (s.startMin >= 780) penalty += 300 * daysCount;
+      } else {
+        // Penalizar fuertemente clases antes de las 12:00 (720 min) / 13:00 (780 min)
+        if (s.startMin < 720) penalty += (720 - s.startMin) * 3 * daysCount;
+        else if (s.startMin < 780) penalty += (780 - s.startMin) * 1.2 * daysCount;
+      }
+    }
+
+    const avgMid = count ? totalMin / count : 720;
+    return mode === 'morning' ? penalty + avgMid * 0.25 : penalty - avgMid * 0.25;
+  }
+
+  function scoreFullSchedule(chosenList, mode) {
+    // 1. Prioridad máxima: cantidad de materias incluidas
+    let score = chosenList.length * 100000;
+
+    // 2. Ajuste al turno (menor penalización = mejor)
+    let shiftCost = 0;
+    const dayIntervals = { L: [], A: [], M: [], J: [], V: [], S: [] };
+
+    for (const { group } of chosenList) {
+      shiftCost += scoreGroupForShift(group, mode);
+      for (const s of group.sessions) {
+        for (const d of s.days) {
+          if (dayIntervals[d]) dayIntervals[d].push([s.startMin, s.endMin]);
+        }
+      }
+    }
+    score -= shiftCost;
+
+    // 3. Penalizar huecos (tiempos muertos entre clases del mismo día)
+    let gapMinutes = 0;
+    for (const d of DAYS_ORDER) {
+      const list = dayIntervals[d];
+      if (list.length <= 1) continue;
+      list.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < list.length; i++) {
+        const gap = list[i][0] - list[i - 1][1];
+        if (gap > 0) gapMinutes += gap;
+      }
+    }
+    score -= gapMinutes * 0.8;
+
+    return score;
+  }
+
+  function getSemesterAndRecurseSubjects() {
+    const items = [];
+    const seenPaKeys = new Set();
+    const semNames = state.mapaSemesters[state.selectedSemester] || [];
+    const recNames = Array.from(state.recurseSubjects);
+
+    const add = (name, isRecurse) => {
+      const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
+      if (match && !seenPaKeys.has(match.match.key)) {
+        seenPaKeys.add(match.match.key);
+        items.push({
+          key: match.match.key,
+          displayName: match.match.name,
+          groups: match.match.groups,
+          isRecurse
+        });
+      }
+    };
+
+    recNames.forEach((n) => add(n, true));
+    semNames.forEach((n) => add(n, false));
+    return items.filter((it) => it.groups.length > 0);
+  }
+
+  function generateBestSchedule(mode) {
+    const subjects = getSemesterAndRecurseSubjects();
+    if (subjects.length === 0) {
+      alert('No hay materias con grupos disponibles en tu semestre actual para generar el horario.');
+      return;
+    }
+
+    // Ordenar grupos de cada materia del más favorable al turno al menos favorable,
+    // y materias con menos grupos primero (MRV heuristic) para podar choques rápido.
+    const prepared = subjects
+      .map((s) => ({
+        ...s,
+        sortedGroups: [...s.groups].sort(
+          (a, b) => scoreGroupForShift(a, mode) - scoreGroupForShift(b, mode)
+        )
+      }))
+      .sort((a, b) => a.sortedGroups.length - b.sortedGroups.length);
+
+    let bestSolution = [];
+    let bestScore = -Infinity;
+    let iterations = 0;
+    const MAX_ITER = 60000;
+
+    function backtrack(idx, currentChosen) {
+      if (iterations++ > MAX_ITER) return;
+
+      // Evaluar solución parcial si logra más materias o mejor puntaje
+      if (currentChosen.length >= bestSolution.length) {
+        const sc = scoreFullSchedule(currentChosen, mode);
+        if (currentChosen.length > bestSolution.length || sc > bestScore) {
+          bestScore = sc;
+          bestSolution = [...currentChosen];
+        }
+      }
+
+      if (idx >= prepared.length) return;
+      // Poda: si ni tomando todas las restantes superamos bestSolution.length
+      if (currentChosen.length + (prepared.length - idx) < bestSolution.length) return;
+
+      const subj = prepared[idx];
+      for (const group of subj.sortedGroups) {
+        if (iterations > MAX_ITER) break;
+        const hasConflict = currentChosen.some((c) => sessionsOverlap(c.group, group));
+        if (!hasConflict) {
+          currentChosen.push({
+            key: subj.key,
+            group,
+            isRecurse: subj.isRecurse
+          });
+          backtrack(idx + 1, currentChosen);
+          currentChosen.pop();
+        }
+      }
+
+      // Opción de omitir esta materia solo si no podemos acomodarla sin choque
+      backtrack(idx + 1, currentChosen);
+    }
+
+    backtrack(0, []);
+
+    // Aplicar mejor combinación al estado
+    state.selectedGroups.clear();
+    bestSolution.forEach((item, idx) => {
+      state.selectedGroups.set(item.key, {
+        group: item.group,
+        color: COURSE_COLORS[idx % COURSE_COLORS.length],
+        isRecurse: item.isRecurse
+      });
+    });
+
+    const shiftLabel = mode === 'morning' ? 'mañana' : 'tarde';
+    els.autoScheduleMsg.classList.remove('hidden', 'warn');
+    if (bestSolution.length === prepared.length) {
+      els.autoScheduleMsg.textContent = `✓ Mejor horario de ${shiftLabel} generado (${bestSolution.length}/${prepared.length} materias sin choques).`;
+    } else {
+      const omitted = prepared
+        .filter((p) => !bestSolution.some((b) => b.key === p.key))
+        .map((p) => p.displayName);
+      els.autoScheduleMsg.classList.add('warn');
+      els.autoScheduleMsg.textContent = `⚠️ Se acomodaron ${bestSolution.length}/${prepared.length} materias en la ${shiftLabel}. No cupo sin choque: ${omitted.join(', ')}.`;
+    }
+
+    renderSubjectsPanel();
+    renderScheduleGrid();
+  }
+
+  els.btnAutoMorning.addEventListener('click', () => generateBestSchedule('morning'));
+  els.btnAutoAfternoon.addEventListener('click', () => generateBestSchedule('afternoon'));
 
   function getNextColor() {
     const usedBgs = new Set(Array.from(state.selectedGroups.values()).map((v) => v.color.bg));

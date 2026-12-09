@@ -728,6 +728,71 @@ body {
   color: var(--white);
 }
 
+.auto-schedule-bar {
+  flex-shrink: 0;
+  padding: 8px 12px 10px;
+  background: #f5f9fd;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.auto-schedule-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.auto-schedule-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.btn-auto {
+  border: 1.5px solid #c3d7ea;
+  background: var(--white);
+  color: var(--brand-navy);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.btn-auto.btn-morning:hover {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.btn-auto.btn-afternoon:hover {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #3730a3;
+}
+
+.auto-schedule-msg {
+  margin-top: 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.auto-schedule-msg.warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
 .panel-header,
 .search-box,
 .filter-tabs {
