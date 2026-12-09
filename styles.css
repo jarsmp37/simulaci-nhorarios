@@ -592,6 +592,13 @@ body {
   border-style: dashed;
 }
 
+.subject-chip.blocked {
+  background: var(--danger-bg);
+  border-color: #f5b7b1;
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
 .recurse-preview {
   margin-top: 16px;
   padding-top: 14px;
@@ -977,6 +984,47 @@ body {
 .subject-accordion.is-selected {
   border-color: var(--success);
   box-shadow: 0 0 0 1px var(--success);
+}
+
+.subject-accordion.is-blocked {
+  border-color: #f5b7b1;
+  background: #fff9f9;
+  opacity: 0.78;
+}
+
+.subject-accordion.is-blocked .subject-acc-header {
+  background: #fdf2f2;
+  cursor: not-allowed;
+}
+
+.subject-accordion.is-advance {
+  border-color: #8b5cf6;
+  background: #faf5ff;
+}
+
+.subject-accordion.is-advance .subject-acc-header {
+  background: #f3e8ff;
+}
+
+.subject-accordion.is-advance .subject-acc-header:hover {
+  background: #ede9fe;
+}
+
+.badge-advance {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+.badge-blocked {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.blocked-reason {
+  padding: 6px 12px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--danger);
 }
 
 .subject-acc-header {

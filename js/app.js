@@ -401,10 +401,100 @@
     return null;
   }
 
+  function getActivePresetCareer() {
+    if (state.careerMode !== 'preset') return null;
+    return CAREERS_CATALOG.find((c) => c.id === state.selectedPresetId) || null;
+  }
+
+  /**
+   * Evalúa prerrequisitos asumiendo avance normal hasta (selectedSemester - 1),
+   * descontando las materias marcadas en Recurse.
+   * También calcula qué materias de semestres posteriores se pueden adelantar.
+   */
+  function getPrerequisiteContext() {
+    const career = getActivePresetCareer();
+    if (!career || !state.selectedSemester) {
+      return {
+        checkSubject: () => ({ blocked: false, missingNames: [] }),
+        advanceableSubjects: []
+      };
+    }
+
+    const currentSem = Number(state.selectedSemester);
+    const byId = new Map();
+    const byNormName = new Map();
+    const allPlanItems = [
+      ...(career.materias || []),
+      ...(career.optativas_disciplinares || []).map((o) => ({ ...o, semestre: o.semestre || currentSem + 2 }))
+    ];
+    for (const m of allPlanItems) {
+      byId.set(m.id, m);
+      byNormName.set(SubjectMatcher.normalize(m.nombre), m);
+    }
+
+    const findCatalogSubject = (name) => {
+      const norm = SubjectMatcher.normalize(name);
+      if (byNormName.has(norm)) return byNormName.get(norm);
+      let best = null;
+      let bestScore = 0;
+      for (const m of allPlanItems) {
+        const sc = SubjectMatcher.similarity(name, m.nombre);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = m;
+        }
+      }
+      return bestScore >= 0.72 ? best : null;
+    };
+
+    // Materias aprobadas = semestres anteriores menos las marcadas en Recurse
+    const recurseNormSet = new Set(Array.from(state.recurseSubjects).map((n) => SubjectMatcher.normalize(n)));
+    const approvedIds = new Set();
+    for (const m of career.materias || []) {
+      if (m.semestre !== null && m.semestre < currentSem) {
+        if (!recurseNormSet.has(SubjectMatcher.normalize(m.nombre))) {
+          approvedIds.add(m.id);
+        }
+      }
+    }
+
+    const checkSubject = (name) => {
+      const mat = findCatalogSubject(name);
+      if (!mat) {
+        return { blocked: false, missingNames: [], semestre: null };
+      }
+      if (!Array.isArray(mat.prerrequisitos) || mat.prerrequisitos.length === 0) {
+        return { blocked: false, missingNames: [], semestre: mat.semestre ?? null };
+      }
+      const missingNames = [];
+      for (const reqId of mat.prerrequisitos) {
+        if (!approvedIds.has(reqId)) {
+          const reqObj = byId.get(reqId);
+          missingNames.push(reqObj ? reqObj.nombre : reqId);
+        }
+      }
+      return { blocked: missingNames.length > 0, missingNames, semestre: mat.semestre ?? null };
+    };
+
+    // Materias de semestres posteriores cuyos prerrequisitos ya están cumplidos
+    const advanceableSubjects = [];
+    for (const m of career.materias || []) {
+      if (m.semestre !== null && m.semestre > currentSem) {
+        const { blocked } = checkSubject(m.nombre);
+        if (!blocked) {
+          advanceableSubjects.push({ nombre: m.nombre, semestre: m.semestre });
+        }
+      }
+    }
+
+    return { checkSubject, advanceableSubjects };
+  }
+
   function renderSemesterPreview() {
     els.semesterPreviewBox.classList.remove('hidden');
     els.previewSemTitle.textContent = `Materias de ${state.selectedSemester}° Semestre`;
     const list = state.mapaSemesters[state.selectedSemester] || [];
+    const { checkSubject } = getPrerequisiteContext();
 
     els.semesterSubjectsPreview.innerHTML = '';
     if (list.length === 0) {
@@ -413,12 +503,19 @@
     } else {
       for (const name of list) {
         const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
+        const prereq = checkSubject(name);
         const chip = document.createElement('span');
-        chip.className = `subject-chip ${match ? '' : 'no-groups'}`;
-        chip.title = match
-          ? `${match.match.groups.length} grupo(s) disponibles en horarios`
-          : 'Sin grupos ofertados en este periodo';
-        chip.textContent = match ? `${name} (${match.match.groups.length})` : `${name} (sin grupos)`;
+        if (prereq.blocked) {
+          chip.className = 'subject-chip blocked';
+          chip.title = `Bloqueada porque falta aprobar: ${prereq.missingNames.join(', ')}`;
+          chip.textContent = `🔒 ${name} (requiere ${prereq.missingNames.join(', ')})`;
+        } else {
+          chip.className = `subject-chip ${match ? '' : 'no-groups'}`;
+          chip.title = match
+            ? `${match.match.groups.length} grupo(s) disponibles en horarios`
+            : 'Sin grupos ofertados en este periodo';
+          chip.textContent = match ? `${name} (${match.match.groups.length})` : `${name} (sin grupos)`;
+        }
         els.semesterSubjectsPreview.appendChild(chip);
       }
     }
@@ -513,7 +610,17 @@
     els.modalRecurse.classList.add('hidden');
     renderSemesterPreview();
     if (els.sections[2].classList.contains('active')) {
+      // Si alguna materia ya seleccionada quedó bloqueada al marcar un recurse, quitarla del horario
+      const { checkSubject } = getPrerequisiteContext();
+      for (const [selKey, selObj] of Array.from(state.selectedGroups.entries())) {
+        if (!selObj.isRecurse && checkSubject(selObj.group.materia).blocked) {
+          state.selectedGroups.delete(selKey);
+          state.pinnedGroupBySubj.delete(selKey);
+        }
+      }
+      updatePinnedGroupsBar();
       renderSubjectsPanel();
+      renderScheduleGrid();
     }
   }
 
@@ -660,8 +767,10 @@
     const seenPaKeys = new Set();
     const semNames = state.mapaSemesters[state.selectedSemester] || [];
     const recNames = Array.from(state.recurseSubjects);
+    const { checkSubject } = getPrerequisiteContext();
 
     const add = (name, isRecurse) => {
+      if (!isRecurse && checkSubject(name).blocked) return;
       const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
       if (match && !seenPaKeys.has(match.match.key)) {
         seenPaKeys.add(match.match.key);
@@ -914,12 +1023,14 @@
   function getDisplayedSubjects() {
     const items = [];
     const seenPaKeys = new Set();
+    const { checkSubject, advanceableSubjects } = getPrerequisiteContext();
 
     if (state.filterMode === 'semester') {
       const semNames = state.mapaSemesters[state.selectedSemester] || [];
       const recNames = Array.from(state.recurseSubjects);
 
-      const addFromMapa = (name, isRecurse) => {
+      const addFromMapa = (name, isRecurse, advanceSem = null) => {
+        const prereq = isRecurse || advanceSem ? { blocked: false, missingNames: [] } : checkSubject(name);
         const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
         if (match) {
           if (seenPaKeys.has(match.match.key)) return;
@@ -928,27 +1039,44 @@
             key: match.match.key,
             displayName: match.match.name,
             groups: match.match.groups,
-            isRecurse
+            isRecurse,
+            isBlocked: prereq.blocked,
+            missingNames: prereq.missingNames,
+            advanceSem
           });
-        } else {
+        } else if (!advanceSem) {
           items.push({
             key: `nogroup_${SubjectMatcher.normalize(name)}`,
             displayName: name,
             groups: [],
-            isRecurse
+            isRecurse,
+            isBlocked: prereq.blocked,
+            missingNames: prereq.missingNames,
+            advanceSem: null
           });
         }
       };
 
       recNames.forEach((n) => addFromMapa(n, true));
       semNames.forEach((n) => addFromMapa(n, false));
+      // Materias de semestres posteriores que sí cumplen prerrequisitos (para adelantar)
+      advanceableSubjects.forEach((adv) => addFromMapa(adv.nombre, false, adv.semestre));
     } else {
+      const currentSem = Number(state.selectedSemester);
+      const recurseNormSet = new Set(Array.from(state.recurseSubjects).map((n) => SubjectMatcher.normalize(n)));
+
       for (const paSubj of state.paData.subjects) {
+        const prereq = checkSubject(paSubj.name);
+        const isRec = recurseNormSet.has(SubjectMatcher.normalize(paSubj.name));
+        const isAdv = !isRec && !prereq.blocked && prereq.semestre && prereq.semestre > currentSem;
         items.push({
           key: paSubj.key,
           displayName: paSubj.name,
           groups: paSubj.groups,
-          isRecurse: false
+          isRecurse: isRec,
+          isBlocked: !isRec && prereq.blocked,
+          missingNames: prereq.missingNames,
+          advanceSem: isAdv ? prereq.semestre : null
         });
       }
     }
@@ -979,10 +1107,18 @@
 
     for (const subj of list) {
       const isSelected = state.selectedGroups.has(subj.key);
-      const isOpen = state.openAccordions.has(subj.key) || state.searchQuery.length > 0;
+      const isOpen = !subj.isBlocked && (state.openAccordions.has(subj.key) || state.searchQuery.length > 0);
 
       const card = document.createElement('div');
-      card.className = `subject-accordion ${isSelected ? 'is-selected' : ''} ${isOpen ? 'open' : ''}`;
+      card.className = [
+        'subject-accordion',
+        isSelected ? 'is-selected' : '',
+        subj.isBlocked ? 'is-blocked' : '',
+        subj.advanceSem ? 'is-advance' : '',
+        isOpen ? 'open' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const header = document.createElement('button');
       header.type = 'button';
@@ -991,15 +1127,29 @@
         <span class="subject-acc-title">
           ${subj.displayName}
           ${subj.isRecurse ? '<span class="badge-mini badge-recurse">Recurse</span>' : ''}
+          ${subj.advanceSem ? `<span class="badge-mini badge-advance">⏩ Adelantar · Sem. ${subj.advanceSem}</span>` : ''}
+          ${subj.isBlocked ? '<span class="badge-mini badge-blocked">🔒 No se cubre requisito</span>' : ''}
           ${isSelected ? '<span class="badge-mini badge-selected">✓ En horario</span>' : ''}
         </span>
-        <span class="subject-acc-meta">${subj.groups.length} grupo${subj.groups.length === 1 ? '' : 's'} ▾</span>
+        <span class="subject-acc-meta">${subj.isBlocked ? 'Bloqueada' : `${subj.groups.length} grupo${subj.groups.length === 1 ? '' : 's'} ▾`}</span>
       `;
       header.addEventListener('click', () => {
+        if (subj.isBlocked) return;
         if (state.openAccordions.has(subj.key)) state.openAccordions.delete(subj.key);
         else state.openAccordions.add(subj.key);
         card.classList.toggle('open');
       });
+
+      card.appendChild(header);
+
+      if (subj.isBlocked) {
+        const reason = document.createElement('div');
+        reason.className = 'blocked-reason';
+        reason.textContent = `Requiere aprobar: ${subj.missingNames.join(', ')}`;
+        card.appendChild(reason);
+        els.subjectsList.appendChild(card);
+        continue;
+      }
 
       const groupsBox = document.createElement('div');
       groupsBox.className = 'groups-container';
@@ -1079,7 +1229,6 @@
         }
       }
 
-      card.appendChild(header);
       card.appendChild(groupsBox);
       els.subjectsList.appendChild(card);
     }
