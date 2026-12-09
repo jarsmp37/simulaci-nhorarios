@@ -20,6 +20,7 @@
 
   const DAYS_ORDER = ['L', 'A', 'M', 'J', 'V', 'S'];
   const DAY_HEADERS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const DAY_SHORT_HEADERS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const HOUR_HEIGHT_PX = 54;
 
   // Estado global de la aplicación
@@ -35,6 +36,8 @@
     selectedSemester: null,
     recurseSubjects: new Set(), // nombres de materias de semestres anteriores
     selectedGroups: new Map(),  // subjectKey -> { group, color, isRecurse }
+    closedGroupIds: new Set(),  // group.id marcados como cerrados (sin cupo)
+    lastAutoMode: null,         // 'morning' | 'afternoon' | null
     openAccordions: new Set(),
     filterMode: 'semester',     // 'semester' | 'all'
     searchQuery: ''
@@ -101,10 +104,14 @@
     filterTabs: document.querySelectorAll('.filter-tab'),
     btnAutoMorning: document.getElementById('btn-auto-morning'),
     btnAutoAfternoon: document.getElementById('btn-auto-afternoon'),
+    closedGroupsBar: document.getElementById('closed-groups-bar'),
+    closedGroupsCount: document.getElementById('closed-groups-count'),
+    btnReopenAll: document.getElementById('btn-reopen-all'),
     autoScheduleMsg: document.getElementById('auto-schedule-msg'),
     subjectsList: document.getElementById('subjects-list'),
     exportTitle: document.getElementById('export-title'),
     exportSubtitle: document.getElementById('export-subtitle'),
+    btnToggleWideGrid: document.getElementById('btn-toggle-wide-grid'),
     scheduleGrid: document.getElementById('schedule-grid'),
     selectedCount: document.getElementById('selected-count'),
     selectedSummaryList: document.getElementById('selected-summary-list'),
@@ -321,6 +328,8 @@
       state.selectedSemester = null;
       state.recurseSubjects.clear();
       state.selectedGroups.clear();
+      state.closedGroupIds.clear();
+      state.lastAutoMode = null;
 
       updateProgress(100, '¡Listo! Horarios cargados correctamente.');
       els.navSteps[1].disabled = false;
@@ -651,10 +660,12 @@
       const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
       if (match && !seenPaKeys.has(match.match.key)) {
         seenPaKeys.add(match.match.key);
+        const openGroups = match.match.groups.filter((g) => !state.closedGroupIds.has(g.id));
         items.push({
           key: match.match.key,
           displayName: match.match.name,
-          groups: match.match.groups,
+          groups: openGroups,
+          hadGroups: match.match.groups.length > 0,
           isRecurse
         });
       }
@@ -665,10 +676,56 @@
     return items.filter((it) => it.groups.length > 0);
   }
 
+  function updateClosedGroupsBar() {
+    const count = state.closedGroupIds.size;
+    els.closedGroupsBar.classList.toggle('hidden', count === 0);
+    if (count > 0) {
+      els.closedGroupsCount.textContent = `🚫 ${count} grupo${count === 1 ? '' : 's'} cerrado${count === 1 ? '' : 's'}`;
+    }
+  }
+
+  function toggleGroupClosed(group, subjKey) {
+    if (state.closedGroupIds.has(group.id)) {
+      state.closedGroupIds.delete(group.id);
+    } else {
+      state.closedGroupIds.add(group.id);
+      const sel = state.selectedGroups.get(subjKey);
+      if (sel && sel.group.id === group.id) {
+        state.selectedGroups.delete(subjKey);
+      }
+    }
+    updateClosedGroupsBar();
+
+    // Si estaba usando el generador automático (o si se cerró un grupo activo), rehacer el horario automáticamente
+    if (state.closedGroupIds.has(group.id) && state.lastAutoMode) {
+      generateBestSchedule(state.lastAutoMode);
+    } else {
+      renderSubjectsPanel();
+      renderScheduleGrid();
+    }
+  }
+
+  els.btnReopenAll.addEventListener('click', () => {
+    state.closedGroupIds.clear();
+    updateClosedGroupsBar();
+    if (state.lastAutoMode) {
+      generateBestSchedule(state.lastAutoMode);
+    } else {
+      renderSubjectsPanel();
+      renderScheduleGrid();
+    }
+  });
+
   function generateBestSchedule(mode) {
+    state.lastAutoMode = mode;
     const subjects = getSemesterAndRecurseSubjects();
     if (subjects.length === 0) {
-      alert('No hay materias con grupos disponibles en tu semestre actual para generar el horario.');
+      state.selectedGroups.clear();
+      renderSubjectsPanel();
+      renderScheduleGrid();
+      els.autoScheduleMsg.classList.remove('hidden');
+      els.autoScheduleMsg.classList.add('warn');
+      els.autoScheduleMsg.textContent = '⚠️ No quedan grupos abiertos en tu semestre para generar el horario.';
       return;
     }
 
@@ -886,27 +943,43 @@
         for (const group of subj.groups) {
           const selectedObj = state.selectedGroups.get(subj.key);
           const isThisGroupSelected = selectedObj && selectedObj.group.id === group.id;
-          const conflictWith = isThisGroupSelected ? null : findScheduleConflict(group, subj.key);
+          const isClosed = state.closedGroupIds.has(group.id);
+          const conflictWith = isThisGroupSelected || isClosed ? null : findScheduleConflict(group, subj.key);
 
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `group-item ${isThisGroupSelected ? 'selected' : ''} ${conflictWith ? 'conflict' : ''}`;
+          const cardEl = document.createElement('div');
+          cardEl.setAttribute('role', 'button');
+          cardEl.tabIndex = 0;
+          cardEl.className = `group-item ${isThisGroupSelected ? 'selected' : ''} ${conflictWith ? 'conflict' : ''} ${isClosed ? 'closed' : ''}`;
 
           const timesHtml = group.sessions
             .map((s) => `<span class="time-tag">${s.diasRaw} ${s.horaLabel}</span>`)
             .join('');
 
-          btn.innerHTML = `
+          cardEl.innerHTML = `
             <div class="group-top">
               <span>Sec. ${group.secc} · NRC ${group.nrc}</span>
-              <span>${isThisGroupSelected ? '✓ Quitar' : '+ Elegir'}</span>
+              <div class="group-actions-row">
+                <button type="button" class="btn-close-group ${isClosed ? 'is-closed' : ''}" title="${isClosed ? 'Volver a habilitar este grupo' : 'Marcar grupo como cerrado (sin cupo)'}">
+                  ${isClosed ? '🔓 Reabrir' : '🚫 Cerrado'}
+                </button>
+                <span>${isClosed ? 'Sin cupo' : isThisGroupSelected ? '✓ Quitar' : '+ Elegir'}</span>
+              </div>
             </div>
             <div class="group-prof">👤 ${group.profesor}</div>
             <div class="group-times">${timesHtml}</div>
             ${conflictWith ? `<div class="conflict-msg">⚠️ Choque de horario con: ${conflictWith}</div>` : ''}
           `;
 
-          btn.addEventListener('click', () => {
+          cardEl.querySelector('.btn-close-group').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleGroupClosed(group, subj.key);
+          });
+
+          cardEl.addEventListener('click', () => {
+            if (isClosed) {
+              alert('Este grupo está marcado como cerrado. Toca "Reabrir" si volvió a tener cupo.');
+              return;
+            }
             if (isThisGroupSelected) {
               state.selectedGroups.delete(subj.key);
             } else {
@@ -925,7 +998,7 @@
             renderScheduleGrid();
           });
 
-          groupsBox.appendChild(btn);
+          groupsBox.appendChild(cardEl);
         }
       }
 
@@ -958,12 +1031,12 @@
     corner.textContent = 'Hora';
     els.scheduleGrid.appendChild(corner);
 
-    for (const dayName of DAY_HEADERS) {
+    DAY_HEADERS.forEach((dayName, idx) => {
       const hCell = document.createElement('div');
       hCell.className = 'grid-header-cell';
-      hCell.textContent = dayName;
+      hCell.innerHTML = `<span class="day-full">${dayName}</span><span class="day-short">${DAY_SHORT_HEADERS[idx]}</span>`;
       els.scheduleGrid.appendChild(hCell);
-    }
+    });
 
     // Columna de horas
     const timeCol = document.createElement('div');
@@ -1006,9 +1079,10 @@
           block.style.borderLeftColor = color.border;
           block.title = `${group.materia}\nProf. ${group.profesor}\nSec. ${group.secc} · NRC ${group.nrc}\n(Clic para quitar)`;
 
+          const isShort = session.endMin - session.startMin <= 65;
           block.innerHTML = `
             <div class="block-title">${group.materia}</div>
-            <div class="block-meta">NRC ${group.nrc} · Sec. ${group.secc} · ${session.horaLabel}</div>
+            <div class="block-meta">${isShort ? session.horaLabel : `NRC ${group.nrc} · ${session.horaLabel}`}</div>
           `;
 
           block.addEventListener('click', () => {
@@ -1053,13 +1127,21 @@
             </div>
           </div>
         </div>
-        <button type="button" class="btn-icon" title="Quitar materia" aria-label="Quitar">✕</button>
+        <div class="summary-actions">
+          <button type="button" class="btn-icon btn-remove-summary" title="Quitar materia" aria-label="Quitar">✕</button>
+          <button type="button" class="btn-close-group btn-closed-summary" title="Marcar este grupo como cerrado y rehacer horario">🚫 Se cerró</button>
+        </div>
       `;
 
-      card.querySelector('button').addEventListener('click', () => {
+      card.querySelector('.btn-remove-summary').addEventListener('click', () => {
         state.selectedGroups.delete(subjKey);
         renderSubjectsPanel();
         renderScheduleGrid();
+      });
+
+      card.querySelector('.btn-closed-summary').addEventListener('click', () => {
+        if (!state.lastAutoMode) state.lastAutoMode = 'morning';
+        toggleGroupClosed(group, subjKey);
       });
 
       els.selectedSummaryList.appendChild(card);
@@ -1074,6 +1156,13 @@
     renderSubjectsPanel();
     renderScheduleGrid();
   }
+
+  els.btnToggleWideGrid.addEventListener('click', () => {
+    const isWide = els.scheduleGrid.classList.toggle('wide-mode');
+    els.btnToggleWideGrid.textContent = isWide
+      ? '📱 Ver semana completa'
+      : '↔️ Ampliar columnas (deslizar)';
+  });
 
   // ==================== EXPORTAR HORARIO A IMAGEN PNG ====================
   els.btnDownloadImg.addEventListener('click', async () => {

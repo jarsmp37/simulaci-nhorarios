@@ -248,6 +248,10 @@
                 🌇 Mejor en la tarde
               </button>
             </div>
+            <div id="closed-groups-bar" class="closed-groups-bar hidden">
+              <span id="closed-groups-count">🚫 0 grupos cerrados</span>
+              <button type="button" class="btn-reopen-all" id="btn-reopen-all">Reabrir todos</button>
+            </div>
             <div id="auto-schedule-msg" class="auto-schedule-msg hidden"></div>
           </div>
 
@@ -269,6 +273,11 @@
             </div>
 
             <!-- Tabla / Grid visual de Lunes a Sábado -->
+            <div class="mobile-grid-toolbar">
+              <button type="button" class="btn btn-outline btn-small" id="btn-toggle-wide-grid">
+                ↔️ Ampliar columnas (deslizar)
+              </button>
+            </div>
             <div class="schedule-grid-wrapper">
               <div class="schedule-grid" id="schedule-grid">
                 <!-- Se genera dinámicamente: columnas Hora, Lunes, Martes, Miércoles, Jueves, Viernes, Sábado -->

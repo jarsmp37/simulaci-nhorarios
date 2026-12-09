@@ -800,6 +800,85 @@ body {
   color: var(--warning);
 }
 
+.closed-groups-bar {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.btn-reopen-all {
+  background: var(--white);
+  border: 1px solid #f5b7b1;
+  color: var(--danger);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.btn-reopen-all:hover {
+  background: var(--danger);
+  color: var(--white);
+}
+
+.group-item.closed {
+  opacity: 0.62;
+  background: #f8f9fa;
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+
+.group-item.closed .group-top,
+.group-item.closed .group-prof {
+  text-decoration: line-through;
+}
+
+.group-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-close-group {
+  background: #fff5f5;
+  border: 1px solid #f5b7b1;
+  color: var(--danger);
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.btn-close-group:hover {
+  background: var(--danger);
+  color: var(--white);
+}
+
+.btn-close-group.is-closed {
+  background: var(--brand-ice);
+  border-color: #9ec2e2;
+  color: var(--brand-navy);
+}
+
+.summary-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
 .panel-header,
 .search-box,
 .filter-tabs {
@@ -1080,9 +1159,9 @@ body {
   left: 4px;
   right: 4px;
   border-radius: 8px;
-  padding: 6px 7px;
+  padding: 5px 7px;
   font-size: 0.75rem;
-  line-height: 1.25;
+  line-height: 1.2;
   overflow: hidden;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -1092,7 +1171,8 @@ body {
   transition: transform 0.12s ease;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 2px;
 }
 
 .schedule-block:hover {
@@ -1102,7 +1182,9 @@ body {
 
 .block-title {
   font-weight: 800;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
+  line-height: 1.15;
+  flex-shrink: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1110,9 +1192,21 @@ body {
 }
 
 .block-meta {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
+  line-height: 1.15;
   opacity: 0.92;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-short {
+  display: none;
+}
+
+.mobile-grid-toolbar {
+  display: none;
 }
 
 /* Resumen debajo del horario */
@@ -1465,32 +1559,113 @@ body {
     grid-template-columns: 1fr;
   }
 
-  /* Cuadrícula del horario con columna de Hora sticky */
+  /* Cuadrícula del horario: por defecto cabe completa Lunes a Sábado sin cortar */
   .schedule-export-area {
-    padding: 14px 10px;
+    padding: 12px 8px;
   }
 
   .schedule-doc-header {
     flex-wrap: wrap;
     gap: 8px;
+    margin-bottom: 10px;
   }
 
   .schedule-doc-header h2 {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
+  }
+
+  .mobile-grid-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+
+  .mobile-grid-toolbar .btn {
+    min-height: 36px;
+    font-size: 0.76rem;
+    padding: 5px 10px;
+  }
+
+  .day-full {
+    display: none;
+  }
+
+  .day-short {
+    display: inline;
   }
 
   .schedule-grid {
-    grid-template-columns: 62px repeat(6, minmax(110px, 1fr));
-    min-width: 722px;
+    grid-template-columns: 38px repeat(6, minmax(0, 1fr));
+    min-width: 0;
+    width: 100%;
+  }
+
+  .grid-header-cell {
+    font-size: 0.72rem;
+    padding: 8px 2px;
   }
 
   .time-slot-label {
-    font-size: 0.7rem;
+    font-size: 0.62rem;
+    padding-top: 3px;
   }
 
   .schedule-block {
-    font-size: 0.75rem;
+    left: 1px;
+    right: 1px;
+    border-radius: 5px;
+    border-left-width: 3px;
+    padding: 2px 3px;
+    gap: 1px;
+  }
+
+  .block-title {
+    font-size: 0.58rem;
+    line-height: 1.1;
+    -webkit-line-clamp: 3;
+  }
+
+  .block-meta {
+    font-size: 0.52rem;
+    line-height: 1.05;
+  }
+
+  /* Modo amplio opcional si el usuario toca "Ampliar columnas" */
+  .schedule-grid.wide-mode {
+    grid-template-columns: 58px repeat(6, minmax(110px, 1fr));
+    min-width: 718px;
+  }
+
+  .schedule-grid.wide-mode .day-full {
+    display: inline;
+  }
+
+  .schedule-grid.wide-mode .day-short {
+    display: none;
+  }
+
+  .schedule-grid.wide-mode .grid-header-cell {
+    font-size: 0.82rem;
+    padding: 9px 6px;
+  }
+
+  .schedule-grid.wide-mode .time-slot-label {
+    font-size: 0.7rem;
+  }
+
+  .schedule-grid.wide-mode .schedule-block {
+    left: 4px;
+    right: 4px;
     padding: 5px 6px;
+  }
+
+  .schedule-grid.wide-mode .block-title {
+    font-size: 0.74rem;
+    -webkit-line-clamp: 2;
+  }
+
+  .schedule-grid.wide-mode .block-meta {
+    font-size: 0.65rem;
   }
 
   /* Modales en pantalla pequeña */
