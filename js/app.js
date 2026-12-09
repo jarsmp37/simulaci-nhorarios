@@ -37,6 +37,7 @@
     recurseSubjects: new Set(), // nombres de materias de semestres anteriores
     selectedGroups: new Map(),  // subjectKey -> { group, color, isRecurse }
     closedGroupIds: new Set(),  // group.id marcados como cerrados (sin cupo)
+    pinnedGroupBySubj: new Map(), // subjectKey -> group.id fijado por preferencia
     lastAutoMode: null,         // 'morning' | 'afternoon' | null
     openAccordions: new Set(),
     filterMode: 'semester',     // 'semester' | 'all'
@@ -104,6 +105,9 @@
     filterTabs: document.querySelectorAll('.filter-tab'),
     btnAutoMorning: document.getElementById('btn-auto-morning'),
     btnAutoAfternoon: document.getElementById('btn-auto-afternoon'),
+    pinnedGroupsBar: document.getElementById('pinned-groups-bar'),
+    pinnedGroupsCount: document.getElementById('pinned-groups-count'),
+    btnUnpinAll: document.getElementById('btn-unpin-all'),
     closedGroupsBar: document.getElementById('closed-groups-bar'),
     closedGroupsCount: document.getElementById('closed-groups-count'),
     btnReopenAll: document.getElementById('btn-reopen-all'),
@@ -329,6 +333,7 @@
       state.recurseSubjects.clear();
       state.selectedGroups.clear();
       state.closedGroupIds.clear();
+      state.pinnedGroupBySubj.clear();
       state.lastAutoMode = null;
 
       updateProgress(100, '¡Listo! Horarios cargados correctamente.');
@@ -660,11 +665,17 @@
       const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
       if (match && !seenPaKeys.has(match.match.key)) {
         seenPaKeys.add(match.match.key);
-        const openGroups = match.match.groups.filter((g) => !state.closedGroupIds.has(g.id));
+        const pinnedId = state.pinnedGroupBySubj.get(match.match.key);
+        let openGroups = match.match.groups.filter((g) => !state.closedGroupIds.has(g.id));
+        if (pinnedId) {
+          const pinnedOnly = openGroups.filter((g) => g.id === pinnedId);
+          if (pinnedOnly.length > 0) openGroups = pinnedOnly;
+        }
         items.push({
           key: match.match.key,
           displayName: match.match.name,
           groups: openGroups,
+          isPinned: Boolean(pinnedId),
           hadGroups: match.match.groups.length > 0,
           isRecurse
         });
@@ -675,6 +686,56 @@
     semNames.forEach((n) => add(n, false));
     return items.filter((it) => it.groups.length > 0);
   }
+
+  function updatePinnedGroupsBar() {
+    const count = state.pinnedGroupBySubj.size;
+    els.pinnedGroupsBar.classList.toggle('hidden', count === 0);
+    if (count > 0) {
+      els.pinnedGroupsCount.textContent = `📌 ${count} profe${count === 1 ? '' : 's'} fijado${count === 1 ? '' : 's'}`;
+    }
+  }
+
+  function toggleGroupPinned(group, subjKey, isRecurse) {
+    const currentPin = state.pinnedGroupBySubj.get(subjKey);
+    if (currentPin === group.id) {
+      state.pinnedGroupBySubj.delete(subjKey);
+    } else {
+      // Si estaba cerrado, reabrirlo al fijar
+      state.closedGroupIds.delete(group.id);
+      updateClosedGroupsBar();
+      state.pinnedGroupBySubj.set(subjKey, group.id);
+
+      // Intentar ponerlo de una vez en el horario si no choca con otra materia
+      const conflictWith = findScheduleConflict(group, subjKey);
+      if (!conflictWith) {
+        const existingColor = state.selectedGroups.get(subjKey)?.color || getNextColor();
+        state.selectedGroups.set(subjKey, { group, color: existingColor, isRecurse });
+      } else if (state.lastAutoMode) {
+        // Si chocaba y hay modo automático, recalcular alrededor del pin
+        updatePinnedGroupsBar();
+        generateBestSchedule(state.lastAutoMode);
+        return;
+      }
+    }
+    updatePinnedGroupsBar();
+    if (state.lastAutoMode) {
+      generateBestSchedule(state.lastAutoMode);
+    } else {
+      renderSubjectsPanel();
+      renderScheduleGrid();
+    }
+  }
+
+  els.btnUnpinAll.addEventListener('click', () => {
+    state.pinnedGroupBySubj.clear();
+    updatePinnedGroupsBar();
+    if (state.lastAutoMode) {
+      generateBestSchedule(state.lastAutoMode);
+    } else {
+      renderSubjectsPanel();
+      renderScheduleGrid();
+    }
+  });
 
   function updateClosedGroupsBar() {
     const count = state.closedGroupIds.size;
@@ -689,6 +750,10 @@
       state.closedGroupIds.delete(group.id);
     } else {
       state.closedGroupIds.add(group.id);
+      if (state.pinnedGroupBySubj.get(subjKey) === group.id) {
+        state.pinnedGroupBySubj.delete(subjKey);
+        updatePinnedGroupsBar();
+      }
       const sel = state.selectedGroups.get(subjKey);
       if (sel && sel.group.id === group.id) {
         state.selectedGroups.delete(subjKey);
@@ -738,7 +803,10 @@
           (a, b) => scoreGroupForShift(a, mode) - scoreGroupForShift(b, mode)
         )
       }))
-      .sort((a, b) => a.sortedGroups.length - b.sortedGroups.length);
+      .sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+        return a.sortedGroups.length - b.sortedGroups.length;
+      });
 
     let bestSolution = [];
     let bestScore = -Infinity;
@@ -944,12 +1012,13 @@
           const selectedObj = state.selectedGroups.get(subj.key);
           const isThisGroupSelected = selectedObj && selectedObj.group.id === group.id;
           const isClosed = state.closedGroupIds.has(group.id);
+          const isPinned = state.pinnedGroupBySubj.get(subj.key) === group.id;
           const conflictWith = isThisGroupSelected || isClosed ? null : findScheduleConflict(group, subj.key);
 
           const cardEl = document.createElement('div');
           cardEl.setAttribute('role', 'button');
           cardEl.tabIndex = 0;
-          cardEl.className = `group-item ${isThisGroupSelected ? 'selected' : ''} ${conflictWith ? 'conflict' : ''} ${isClosed ? 'closed' : ''}`;
+          cardEl.className = `group-item ${isThisGroupSelected ? 'selected' : ''} ${conflictWith ? 'conflict' : ''} ${isClosed ? 'closed' : ''} ${isPinned ? 'pinned' : ''}`;
 
           const timesHtml = group.sessions
             .map((s) => `<span class="time-tag">${s.diasRaw} ${s.horaLabel}</span>`)
@@ -959,6 +1028,9 @@
             <div class="group-top">
               <span>Sec. ${group.secc} · NRC ${group.nrc}</span>
               <div class="group-actions-row">
+                <button type="button" class="btn-pin-group ${isPinned ? 'is-pinned' : ''}" title="${isPinned ? 'Soltar profesor fijado' : 'Fijar este profesor de preferencia'}">
+                  ${isPinned ? '📌 Fijado' : '📌 Fijar'}
+                </button>
                 <button type="button" class="btn-close-group ${isClosed ? 'is-closed' : ''}" title="${isClosed ? 'Volver a habilitar este grupo' : 'Marcar grupo como cerrado (sin cupo)'}">
                   ${isClosed ? '🔓 Reabrir' : '🚫 Cerrado'}
                 </button>
@@ -969,6 +1041,11 @@
             <div class="group-times">${timesHtml}</div>
             ${conflictWith ? `<div class="conflict-msg">⚠️ Choque de horario con: ${conflictWith}</div>` : ''}
           `;
+
+          cardEl.querySelector('.btn-pin-group').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleGroupPinned(group, subj.key, subj.isRecurse);
+          });
 
           cardEl.querySelector('.btn-close-group').addEventListener('click', (e) => {
             e.stopPropagation();
