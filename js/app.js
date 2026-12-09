@@ -1,0 +1,832 @@
+/**
+ * app.js
+ * Lógica principal del Simulador de Horarios BUAP
+ */
+
+(() => {
+  // Paleta de colores vibrantes y legibles para las materias en el horario
+  const COURSE_COLORS = [
+    { bg: '#005b8f', text: '#ffffff', border: '#003b5c' }, // Azul BUAP
+    { bg: '#0d7a43', text: '#ffffff', border: '#064e2b' }, // Verde esmeralda
+    { bg: '#7c3aed', text: '#ffffff', border: '#5b21b6' }, // Violeta
+    { bg: '#c2410c', text: '#ffffff', border: '#9a3412' }, // Naranja terracota
+    { bg: '#0369a1', text: '#ffffff', border: '#0c4a6e' }, // Azul cielo profundo
+    { bg: '#be185d', text: '#ffffff', border: '#831843' }, // Magenta
+    { bg: '#b45309', text: '#ffffff', border: '#78350f' }, // Ámbar oscuro
+    { bg: '#0f766e', text: '#ffffff', border: '#115e59' }, // Teal
+    { bg: '#4338ca', text: '#ffffff', border: '#312e81' }, // Índigo
+    { bg: '#991b1b', text: '#ffffff', border: '#7f1d1d' }  // Carmesí
+  ];
+
+  const DAYS_ORDER = ['L', 'A', 'M', 'J', 'V', 'S'];
+  const DAY_HEADERS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const HOUR_HEIGHT_PX = 54;
+
+  // Estado global de la aplicación
+  const state = {
+    mapaFile: null,
+    paFile: null,
+    geminiKey: localStorage.getItem('buap_sim_gemini_key') || '',
+    careerName: '',
+    paData: null,         // { career, groups, subjects }
+    mapaSemesters: {},    // { "1": ["Materia..."], "2": [...] }
+    selectedSemester: null,
+    recurseSubjects: new Set(), // nombres de materias de semestres anteriores
+    selectedGroups: new Map(),  // subjectKey -> { group, color, isRecurse }
+    openAccordions: new Set(),
+    filterMode: 'semester',     // 'semester' | 'all'
+    searchQuery: ''
+  };
+
+  // Referencias DOM
+  const els = {
+    navSteps: [
+      document.getElementById('nav-step-1'),
+      document.getElementById('nav-step-2'),
+      document.getElementById('nav-step-3')
+    ],
+    sections: [
+      document.getElementById('step-1'),
+      document.getElementById('step-2'),
+      document.getElementById('step-3')
+    ],
+    dropMapa: document.getElementById('drop-mapa'),
+    dropPa: document.getElementById('drop-pa'),
+    inputMapa: document.getElementById('input-mapa'),
+    inputPa: document.getElementById('input-pa'),
+    btnSelectMapa: document.getElementById('btn-select-mapa'),
+    btnSelectPa: document.getElementById('btn-select-pa'),
+    statusMapa: document.getElementById('status-mapa'),
+    statusPa: document.getElementById('status-pa'),
+    geminiInput: document.getElementById('gemini-api-key'),
+    btnSaveKey: document.getElementById('btn-save-key'),
+    apiKeyStatus: document.getElementById('api-key-status'),
+    btnAnalyze: document.getElementById('btn-analyze'),
+    progressWrap: document.getElementById('parse-progress-wrap'),
+    progressBar: document.getElementById('parse-progress-bar'),
+    progressText: document.getElementById('parse-progress-text'),
+
+    // Paso 2
+    careerBadge: document.getElementById('career-detected-badge'),
+    semesterSelector: document.getElementById('semester-selector'),
+    semesterPreviewBox: document.getElementById('semester-preview-box'),
+    previewSemTitle: document.getElementById('preview-sem-title'),
+    previewSemSub: document.getElementById('preview-sem-sub'),
+    semesterSubjectsPreview: document.getElementById('semester-subjects-preview'),
+    recursePreviewWrap: document.getElementById('recurse-preview-wrap'),
+    recurseSubjectsPreview: document.getElementById('recurse-subjects-preview'),
+    btnOpenRecurse: document.getElementById('btn-open-recurse'),
+    recurseBadge: document.getElementById('recurse-badge'),
+    btnBackStep1: document.getElementById('btn-back-step1'),
+    btnGoStep3: document.getElementById('btn-go-step3'),
+    btnEditMapa: document.getElementById('btn-edit-mapa'),
+
+    // Paso 3
+    btnBackStep2: document.getElementById('btn-back-step2'),
+    simCareerTitle: document.getElementById('sim-career-title'),
+    simSemesterLabel: document.getElementById('sim-semester-label'),
+    btnOpenRecurse2: document.getElementById('btn-open-recurse-2'),
+    recurseBadge2: document.getElementById('recurse-badge-2'),
+    btnClearSchedule: document.getElementById('btn-clear-schedule'),
+    btnDownloadImg: document.getElementById('btn-download-img'),
+    availableCount: document.getElementById('available-count'),
+    subjectSearch: document.getElementById('subject-search'),
+    filterTabs: document.querySelectorAll('.filter-tab'),
+    subjectsList: document.getElementById('subjects-list'),
+    exportTitle: document.getElementById('export-title'),
+    exportSubtitle: document.getElementById('export-subtitle'),
+    scheduleGrid: document.getElementById('schedule-grid'),
+    selectedCount: document.getElementById('selected-count'),
+    selectedSummaryList: document.getElementById('selected-summary-list'),
+    scheduleExportArea: document.getElementById('schedule-export-area'),
+
+    // Modales
+    modalRecurse: document.getElementById('modal-recurse'),
+    recurseModalBody: document.getElementById('recurse-modal-body'),
+    btnCloseRecurse: document.getElementById('btn-close-recurse'),
+    btnConfirmRecurse: document.getElementById('btn-confirm-recurse'),
+    modalEditMapa: document.getElementById('modal-edit-mapa'),
+    editMapaBody: document.getElementById('edit-mapa-body'),
+    btnCloseEditMapa: document.getElementById('btn-close-edit-mapa'),
+    btnSaveEditMapa: document.getElementById('btn-save-edit-mapa')
+  };
+
+  // ==================== NAVEGACIÓN ====================
+  function goToStep(stepNum) {
+    els.sections.forEach((sec, idx) => {
+      sec.classList.toggle('active', idx + 1 === stepNum);
+    });
+    els.navSteps.forEach((btn, idx) => {
+      btn.classList.toggle('active', idx + 1 === stepNum);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  els.navSteps.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!btn.disabled) {
+        goToStep(Number(btn.dataset.step));
+      }
+    });
+  });
+
+  // ==================== PASO 1: CARGA DE ARCHIVOS ====================
+  function setupDropzone(dropEl, inputEl, statusEl, type) {
+    const handleFile = (file) => {
+      if (!file) return;
+      if (type === 'mapa') {
+        state.mapaFile = file;
+      } else {
+        state.paFile = file;
+      }
+      dropEl.classList.add('has-file');
+      statusEl.textContent = `✓ ${file.name}`;
+      els.btnAnalyze.disabled = !(state.mapaFile && state.paFile);
+    };
+
+    dropEl.addEventListener('click', (e) => {
+      if (e.target.tagName !== 'BUTTON') inputEl.click();
+    });
+
+    dropEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropEl.classList.add('dragover');
+    });
+
+    dropEl.addEventListener('dragleave', () => {
+      dropEl.classList.remove('dragover');
+    });
+
+    dropEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropEl.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    inputEl.addEventListener('change', () => {
+      if (inputEl.files.length) handleFile(inputEl.files[0]);
+    });
+  }
+
+  els.btnSelectMapa.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.inputMapa.click();
+  });
+  els.btnSelectPa.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.inputPa.click();
+  });
+
+  setupDropzone(els.dropMapa, els.inputMapa, els.statusMapa, 'mapa');
+  setupDropzone(els.dropPa, els.inputPa, els.statusPa, 'pa');
+
+  // API Key opcional
+  if (state.geminiKey) {
+    els.geminiInput.value = state.geminiKey;
+    els.apiKeyStatus.textContent = '✓ Clave guardada en tu navegador.';
+  }
+  els.btnSaveKey.addEventListener('click', () => {
+    state.geminiKey = els.geminiInput.value.trim();
+    if (state.geminiKey) {
+      localStorage.setItem('buap_sim_gemini_key', state.geminiKey);
+      els.apiKeyStatus.textContent = '✓ Clave guardada en tu navegador.';
+    } else {
+      localStorage.removeItem('buap_sim_gemini_key');
+      els.apiKeyStatus.textContent = 'Clave eliminada. Se usará el modo automático sin API.';
+    }
+  });
+
+  function updateProgress(pct, text) {
+    els.progressWrap.classList.remove('hidden');
+    els.progressBar.style.width = `${pct}%`;
+    els.progressText.textContent = text;
+  }
+
+  els.btnAnalyze.addEventListener('click', async () => {
+    if (!state.mapaFile || !state.paFile) return;
+    els.btnAnalyze.disabled = true;
+    updateProgress(5, 'Iniciando lectura de archivos...');
+
+    try {
+      // 1. Leer Programación Académica primero (texto limpio)
+      const paData = await PDFParser.parseProgramacionAcademica(state.paFile, updateProgress);
+      state.paData = paData;
+
+      if (paData.groups.length === 0) {
+        throw new Error(
+          'No se detectaron grupos en el PDF de Programación Académica. Verifica que sea el archivo de horarios BUAP.'
+        );
+      }
+
+      // 2. Leer Mapa Gráfico
+      const mapaResult = await PDFParser.parseMapaGrafico(
+        state.mapaFile,
+        paData.subjects,
+        state.geminiKey,
+        updateProgress
+      );
+
+      state.mapaSemesters = mapaResult.semesters || {};
+      state.careerName = mapaResult.career || paData.career || 'Carrera BUAP';
+      state.selectedSemester = null;
+      state.recurseSubjects.clear();
+      state.selectedGroups.clear();
+
+      updateProgress(100, '¡Listo! Archivos procesados correctamente.');
+      els.navSteps[1].disabled = false;
+
+      renderStep2();
+      setTimeout(() => {
+        els.progressWrap.classList.add('hidden');
+        els.btnAnalyze.disabled = false;
+        goToStep(2);
+      }, 350);
+    } catch (err) {
+      console.error(err);
+      alert(`Ocurrió un problema al analizar los archivos:\n${err.message}`);
+      els.progressWrap.classList.add('hidden');
+      els.btnAnalyze.disabled = false;
+    }
+  });
+
+  // ==================== PASO 2: SEMESTRE Y RECURSAMIENTO ====================
+  function renderStep2() {
+    els.careerBadge.textContent = state.careerName;
+    els.semesterSelector.innerHTML = '';
+
+    const semKeys = Object.keys(state.mapaSemesters)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+
+    for (const sem of semKeys) {
+      const count = (state.mapaSemesters[sem] || []).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `semester-btn ${state.selectedSemester === sem ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="sem-num">${sem}° Semestre</span>
+        <span class="sem-count">${count} materias</span>
+      `;
+      btn.addEventListener('click', () => selectSemester(sem));
+      els.semesterSelector.appendChild(btn);
+    }
+
+    if (state.selectedSemester) {
+      renderSemesterPreview();
+    } else {
+      els.semesterPreviewBox.classList.add('hidden');
+    }
+  }
+
+  function selectSemester(sem) {
+    state.selectedSemester = sem;
+    // Limpiar recurses de semestres iguales o posteriores al nuevo semestre
+    for (const subj of Array.from(state.recurseSubjects)) {
+      const originSem = findSubjectSemester(subj);
+      if (!originSem || Number(originSem) >= Number(sem)) {
+        state.recurseSubjects.delete(subj);
+      }
+    }
+    renderStep2();
+  }
+
+  function findSubjectSemester(subjectName) {
+    for (const [sem, list] of Object.entries(state.mapaSemesters)) {
+      if (list.includes(subjectName)) return sem;
+    }
+    return null;
+  }
+
+  function renderSemesterPreview() {
+    els.semesterPreviewBox.classList.remove('hidden');
+    els.previewSemTitle.textContent = `Materias de ${state.selectedSemester}° Semestre`;
+    const list = state.mapaSemesters[state.selectedSemester] || [];
+
+    els.semesterSubjectsPreview.innerHTML = '';
+    if (list.length === 0) {
+      els.semesterSubjectsPreview.innerHTML =
+        '<p class="muted">No se detectaron materias en este semestre. Usa "Revisar / editar materias del mapa" si deseas agregarlas.</p>';
+    } else {
+      for (const name of list) {
+        const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
+        const chip = document.createElement('span');
+        chip.className = `subject-chip ${match ? '' : 'no-groups'}`;
+        chip.title = match
+          ? `${match.match.groups.length} grupo(s) disponibles en horarios`
+          : 'Sin grupos ofertados en este periodo';
+        chip.textContent = match ? `${name} (${match.match.groups.length})` : `${name} (sin grupos)`;
+        els.semesterSubjectsPreview.appendChild(chip);
+      }
+    }
+
+    // Actualizar badge y preview de recurses
+    const recCount = state.recurseSubjects.size;
+    els.recurseBadge.textContent = recCount;
+    els.recurseBadge.classList.toggle('hidden', recCount === 0);
+    els.recurseBadge2.textContent = recCount;
+    els.recurseBadge2.classList.toggle('hidden', recCount === 0);
+
+    // Deshabilitar botón de recursar si está en 1er semestre
+    const isFirstSem = Number(state.selectedSemester) <= 1;
+    els.btnOpenRecurse.disabled = isFirstSem;
+    els.btnOpenRecurse.title = isFirstSem ? 'No hay semestres anteriores para recursar' : '';
+
+    if (recCount > 0) {
+      els.recursePreviewWrap.classList.remove('hidden');
+      els.recurseSubjectsPreview.innerHTML = '';
+      for (const recName of state.recurseSubjects) {
+        const chip = document.createElement('span');
+        chip.className = 'subject-chip recurse';
+        chip.textContent = `🔄 ${recName}`;
+        els.recurseSubjectsPreview.appendChild(chip);
+      }
+    } else {
+      els.recursePreviewWrap.classList.add('hidden');
+    }
+  }
+
+  els.btnBackStep1.addEventListener('click', () => goToStep(1));
+  els.btnGoStep3.addEventListener('click', () => {
+    if (!state.selectedSemester) return;
+    els.navSteps[2].disabled = false;
+    renderStep3();
+    goToStep(3);
+  });
+
+  // ==================== MODAL: RECURSAR MATERIAS ====================
+  function openRecurseModal() {
+    if (!state.selectedSemester || Number(state.selectedSemester) <= 1) return;
+    els.recurseModalBody.innerHTML = '';
+
+    const currentSemNum = Number(state.selectedSemester);
+    const titleEl = document.getElementById('modal-recurse-title');
+    if (titleEl) {
+      titleEl.textContent = `🔄 Materias a recursar (para ${currentSemNum}° Semestre)`;
+    }
+    let hasAny = false;
+
+    for (let s = 1; s < currentSemNum; s++) {
+      const subjects = state.mapaSemesters[String(s)] || [];
+      if (subjects.length === 0) continue;
+      hasAny = true;
+
+      const groupDiv = document.createElement('div');
+      groupDiv.className = 'recurse-sem-group';
+      groupDiv.innerHTML = `<h4>${s}° Semestre</h4>`;
+
+      const listDiv = document.createElement('div');
+      listDiv.className = 'recurse-checkbox-list';
+
+      for (const subj of subjects) {
+        const match = SubjectMatcher.findBestPAOverlap(subj, state.paData.subjects, 0.65);
+        const displayLabel = match ? `${match.match.name} (${match.match.groups.length})` : subj;
+        const label = document.createElement('label');
+        label.className = 'recurse-option';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = state.recurseSubjects.has(subj);
+        cb.addEventListener('change', () => {
+          if (cb.checked) state.recurseSubjects.add(subj);
+          else state.recurseSubjects.delete(subj);
+        });
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(displayLabel));
+        listDiv.appendChild(label);
+      }
+
+      groupDiv.appendChild(listDiv);
+      els.recurseModalBody.appendChild(groupDiv);
+    }
+
+    if (!hasAny) {
+      els.recurseModalBody.innerHTML = '<p class="muted">No hay materias registradas en semestres anteriores.</p>';
+    }
+
+    els.modalRecurse.classList.remove('hidden');
+  }
+
+  function closeRecurseModal() {
+    els.modalRecurse.classList.add('hidden');
+    renderSemesterPreview();
+    if (els.sections[2].classList.contains('active')) {
+      renderSubjectsPanel();
+    }
+  }
+
+  els.btnOpenRecurse.addEventListener('click', openRecurseModal);
+  els.btnOpenRecurse2.addEventListener('click', openRecurseModal);
+  els.btnCloseRecurse.addEventListener('click', closeRecurseModal);
+  els.btnConfirmRecurse.addEventListener('click', closeRecurseModal);
+
+  // ==================== MODAL: EDITAR MAPA GRÁFICO ====================
+  els.btnEditMapa.addEventListener('click', () => {
+    els.editMapaBody.innerHTML = '';
+    const semKeys = Object.keys(state.mapaSemesters)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+
+    for (const sem of semKeys) {
+      const row = document.createElement('div');
+      row.className = 'edit-sem-row';
+      row.innerHTML = `
+        <label for="edit-sem-${sem}">${sem}° Semestre (una materia por renglón)</label>
+        <textarea id="edit-sem-${sem}" data-sem="${sem}">${(state.mapaSemesters[sem] || []).join('\n')}</textarea>
+      `;
+      els.editMapaBody.appendChild(row);
+    }
+    els.modalEditMapa.classList.remove('hidden');
+  });
+
+  els.btnCloseEditMapa.addEventListener('click', () => {
+    els.modalEditMapa.classList.add('hidden');
+  });
+
+  els.btnSaveEditMapa.addEventListener('click', () => {
+    const textareas = els.editMapaBody.querySelectorAll('textarea[data-sem]');
+    textareas.forEach((ta) => {
+      const sem = ta.dataset.sem;
+      state.mapaSemesters[sem] = ta.value
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    });
+    els.modalEditMapa.classList.add('hidden');
+    renderStep2();
+  });
+
+  // ==================== PASO 3: SIMULADOR DE HORARIO ====================
+  els.btnBackStep2.addEventListener('click', () => goToStep(2));
+
+  els.filterTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      els.filterTabs.forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.filterMode = tab.dataset.filter;
+      renderSubjectsPanel();
+    });
+  });
+
+  els.subjectSearch.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value.trim().toLowerCase();
+    renderSubjectsPanel();
+  });
+
+  els.btnClearSchedule.addEventListener('click', () => {
+    if (state.selectedGroups.size === 0) return;
+    state.selectedGroups.clear();
+    renderSubjectsPanel();
+    renderScheduleGrid();
+  });
+
+  function getNextColor() {
+    const usedBgs = new Set(Array.from(state.selectedGroups.values()).map((v) => v.color.bg));
+    const free = COURSE_COLORS.find((c) => !usedBgs.has(c.bg));
+    return free || COURSE_COLORS[state.selectedGroups.size % COURSE_COLORS.length];
+  }
+
+  /**
+   * Verifica si un grupo candidato choca con alguna materia ya seleccionada.
+   */
+  function findScheduleConflict(candidateGroup, candidateSubjectKey) {
+    for (const [selKey, selObj] of state.selectedGroups.entries()) {
+      // Si es otro grupo de la misma materia, no cuenta como choque (lo reemplazaría)
+      if (selKey === candidateSubjectKey) continue;
+
+      const existing = selObj.group;
+      for (const sA of candidateGroup.sessions) {
+        for (const sB of existing.sessions) {
+          const shareDay = sA.days.some((d) => sB.days.includes(d));
+          if (!shareDay) continue;
+          // Traslape de intervalos [startA, endA) y [startB, endB)
+          if (sA.startMin < sB.endMin && sB.startMin < sA.endMin) {
+            return existing.materia;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Construye la lista de materias a mostrar en el panel izquierdo.
+   */
+  function getDisplayedSubjects() {
+    const items = [];
+    const seenPaKeys = new Set();
+
+    if (state.filterMode === 'semester') {
+      const semNames = state.mapaSemesters[state.selectedSemester] || [];
+      const recNames = Array.from(state.recurseSubjects);
+
+      const addFromMapa = (name, isRecurse) => {
+        const match = SubjectMatcher.findBestPAOverlap(name, state.paData.subjects, 0.65);
+        if (match) {
+          if (seenPaKeys.has(match.match.key)) return;
+          seenPaKeys.add(match.match.key);
+          items.push({
+            key: match.match.key,
+            displayName: match.match.name,
+            groups: match.match.groups,
+            isRecurse
+          });
+        } else {
+          items.push({
+            key: `nogroup_${SubjectMatcher.normalize(name)}`,
+            displayName: name,
+            groups: [],
+            isRecurse
+          });
+        }
+      };
+
+      recNames.forEach((n) => addFromMapa(n, true));
+      semNames.forEach((n) => addFromMapa(n, false));
+    } else {
+      for (const paSubj of state.paData.subjects) {
+        items.push({
+          key: paSubj.key,
+          displayName: paSubj.name,
+          groups: paSubj.groups,
+          isRecurse: false
+        });
+      }
+    }
+
+    if (state.searchQuery) {
+      return items.filter((item) => {
+        if (item.displayName.toLowerCase().includes(state.searchQuery)) return true;
+        return item.groups.some(
+          (g) =>
+            g.profesor.toLowerCase().includes(state.searchQuery) ||
+            g.nrc.includes(state.searchQuery)
+        );
+      });
+    }
+
+    return items;
+  }
+
+  function renderSubjectsPanel() {
+    const list = getDisplayedSubjects();
+    els.availableCount.textContent = list.length;
+    els.subjectsList.innerHTML = '';
+
+    if (list.length === 0) {
+      els.subjectsList.innerHTML = '<p class="muted" style="text-align:center;padding:16px;">No hay materias que coincidan con tu búsqueda.</p>';
+      return;
+    }
+
+    for (const subj of list) {
+      const isSelected = state.selectedGroups.has(subj.key);
+      const isOpen = state.openAccordions.has(subj.key) || state.searchQuery.length > 0;
+
+      const card = document.createElement('div');
+      card.className = `subject-accordion ${isSelected ? 'is-selected' : ''} ${isOpen ? 'open' : ''}`;
+
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.className = 'subject-acc-header';
+      header.innerHTML = `
+        <span class="subject-acc-title">
+          ${subj.displayName}
+          ${subj.isRecurse ? '<span class="badge-mini badge-recurse">Recurse</span>' : ''}
+          ${isSelected ? '<span class="badge-mini badge-selected">✓ En horario</span>' : ''}
+        </span>
+        <span class="subject-acc-meta">${subj.groups.length} grupo${subj.groups.length === 1 ? '' : 's'} ▾</span>
+      `;
+      header.addEventListener('click', () => {
+        if (state.openAccordions.has(subj.key)) state.openAccordions.delete(subj.key);
+        else state.openAccordions.add(subj.key);
+        card.classList.toggle('open');
+      });
+
+      const groupsBox = document.createElement('div');
+      groupsBox.className = 'groups-container';
+
+      if (subj.groups.length === 0) {
+        groupsBox.innerHTML =
+          '<p class="muted" style="margin:4px 6px;font-size:0.8rem;">No se encontraron grupos ofertados en el PDF de Programación Académica.</p>';
+      } else {
+        for (const group of subj.groups) {
+          const selectedObj = state.selectedGroups.get(subj.key);
+          const isThisGroupSelected = selectedObj && selectedObj.group.id === group.id;
+          const conflictWith = isThisGroupSelected ? null : findScheduleConflict(group, subj.key);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `group-item ${isThisGroupSelected ? 'selected' : ''} ${conflictWith ? 'conflict' : ''}`;
+
+          const timesHtml = group.sessions
+            .map((s) => `<span class="time-tag">${s.diasRaw} ${s.horaLabel}</span>`)
+            .join('');
+
+          btn.innerHTML = `
+            <div class="group-top">
+              <span>Sec. ${group.secc} · NRC ${group.nrc}</span>
+              <span>${isThisGroupSelected ? '✓ Quitar' : '+ Elegir'}</span>
+            </div>
+            <div class="group-prof">👤 ${group.profesor}</div>
+            <div class="group-times">${timesHtml}</div>
+            ${conflictWith ? `<div class="conflict-msg">⚠️ Choque de horario con: ${conflictWith}</div>` : ''}
+          `;
+
+          btn.addEventListener('click', () => {
+            if (isThisGroupSelected) {
+              state.selectedGroups.delete(subj.key);
+            } else {
+              if (conflictWith) {
+                alert(`No puedes agregar este grupo porque choca con "${conflictWith}". Quita la otra materia primero o elige otro grupo.`);
+                return;
+              }
+              const existingColor = selectedObj ? selectedObj.color : getNextColor();
+              state.selectedGroups.set(subj.key, {
+                group,
+                color: existingColor,
+                isRecurse: subj.isRecurse
+              });
+            }
+            renderSubjectsPanel();
+            renderScheduleGrid();
+          });
+
+          groupsBox.appendChild(btn);
+        }
+      }
+
+      card.appendChild(header);
+      card.appendChild(groupsBox);
+      els.subjectsList.appendChild(card);
+    }
+  }
+
+  function renderScheduleGrid() {
+    // Determinar rango de horas dinámico (mínimo 07:00 a 20:00)
+    let minHour = 7;
+    let maxHour = 20;
+
+    for (const { group } of state.selectedGroups.values()) {
+      for (const s of group.sessions) {
+        minHour = Math.min(minHour, Math.floor(s.startMin / 60));
+        maxHour = Math.max(maxHour, Math.ceil(s.endMin / 60));
+      }
+    }
+
+    const totalHours = maxHour - minHour;
+    const totalHeight = totalHours * HOUR_HEIGHT_PX;
+
+    els.scheduleGrid.innerHTML = '';
+
+    // Fila de encabezados
+    const corner = document.createElement('div');
+    corner.className = 'grid-header-cell';
+    corner.textContent = 'Hora';
+    els.scheduleGrid.appendChild(corner);
+
+    for (const dayName of DAY_HEADERS) {
+      const hCell = document.createElement('div');
+      hCell.className = 'grid-header-cell';
+      hCell.textContent = dayName;
+      els.scheduleGrid.appendChild(hCell);
+    }
+
+    // Columna de horas
+    const timeCol = document.createElement('div');
+    timeCol.className = 'time-column';
+    timeCol.style.height = `${totalHeight}px`;
+    for (let h = minHour; h < maxHour; h++) {
+      const slot = document.createElement('div');
+      slot.className = 'time-slot-label';
+      slot.textContent = `${String(h).padStart(2, '0')}:00`;
+      timeCol.appendChild(slot);
+    }
+    els.scheduleGrid.appendChild(timeCol);
+
+    // Columnas de días (L, A, M, J, V, S)
+    const dayColumns = {};
+    for (const dCode of DAYS_ORDER) {
+      const col = document.createElement('div');
+      col.className = 'day-column';
+      col.style.height = `${totalHeight}px`;
+      dayColumns[dCode] = col;
+      els.scheduleGrid.appendChild(col);
+    }
+
+    // Pintar bloques seleccionados
+    for (const [subjKey, { group, color }] of state.selectedGroups.entries()) {
+      for (const session of group.sessions) {
+        const topPx = ((session.startMin - minHour * 60) / 60) * HOUR_HEIGHT_PX;
+        const heightPx = Math.max(26, ((session.endMin - session.startMin) / 60) * HOUR_HEIGHT_PX - 2);
+
+        for (const dCode of session.days) {
+          const col = dayColumns[dCode];
+          if (!col) continue;
+
+          const block = document.createElement('div');
+          block.className = 'schedule-block';
+          block.style.top = `${topPx + 1}px`;
+          block.style.height = `${heightPx}px`;
+          block.style.backgroundColor = color.bg;
+          block.style.color = color.text;
+          block.style.borderLeftColor = color.border;
+          block.title = `${group.materia}\nProf. ${group.profesor}\nSec. ${group.secc} · NRC ${group.nrc}\n(Clic para quitar)`;
+
+          block.innerHTML = `
+            <div class="block-title">${group.materia}</div>
+            <div class="block-meta">NRC ${group.nrc} · Sec. ${group.secc} · ${session.horaLabel}</div>
+          `;
+
+          block.addEventListener('click', () => {
+            if (confirm(`¿Quitar "${group.materia}" de tu horario?`)) {
+              state.selectedGroups.delete(subjKey);
+              renderSubjectsPanel();
+              renderScheduleGrid();
+            }
+          });
+
+          col.appendChild(block);
+        }
+      }
+    }
+
+    renderSelectedSummary();
+  }
+
+  function renderSelectedSummary() {
+    els.selectedCount.textContent = state.selectedGroups.size;
+    els.selectedSummaryList.innerHTML = '';
+
+    if (state.selectedGroups.size === 0) {
+      els.selectedSummaryList.innerHTML =
+        '<p class="empty-summary">Haz clic en cualquier grupo de la lista de la izquierda para agregarlo a tu horario.</p>';
+      return;
+    }
+
+    for (const [subjKey, { group, color, isRecurse }] of state.selectedGroups.entries()) {
+      const timesText = group.sessions.map((s) => `${s.diasRaw} ${s.horaLabel}`).join(' | ');
+      const card = document.createElement('div');
+      card.className = 'summary-card';
+      card.innerHTML = `
+        <div class="summary-left">
+          <span class="color-dot" style="background:${color.bg}"></span>
+          <div>
+            <div class="summary-name">${group.materia} ${isRecurse ? '<span class="badge-mini badge-recurse">Recurse</span>' : ''}</div>
+            <div class="summary-prof">👤 ${group.profesor}</div>
+            <div class="summary-details">
+              <span class="summary-nrc-badge">NRC: ${group.nrc}</span>
+              <span>Sec. ${group.secc} · ${timesText}</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" title="Quitar materia" aria-label="Quitar">✕</button>
+      `;
+
+      card.querySelector('button').addEventListener('click', () => {
+        state.selectedGroups.delete(subjKey);
+        renderSubjectsPanel();
+        renderScheduleGrid();
+      });
+
+      els.selectedSummaryList.appendChild(card);
+    }
+  }
+
+  function renderStep3() {
+    els.simCareerTitle.textContent = state.careerName;
+    els.simSemesterLabel.textContent = `${state.selectedSemester}° Semestre`;
+    els.exportTitle.textContent = `Mi Horario — ${state.careerName}`;
+    els.exportSubtitle.textContent = `${state.selectedSemester}° Semestre · Lunes a Sábado`;
+    renderSubjectsPanel();
+    renderScheduleGrid();
+  }
+
+  // ==================== EXPORTAR HORARIO A IMAGEN PNG ====================
+  els.btnDownloadImg.addEventListener('click', async () => {
+    if (typeof html2canvas === 'undefined') {
+      alert('La librería para exportar imágenes aún está cargando. Intenta en un segundo.');
+      return;
+    }
+    const originalText = els.btnDownloadImg.textContent;
+    els.btnDownloadImg.disabled = true;
+    els.btnDownloadImg.textContent = 'Generando imagen...';
+
+    try {
+      const canvas = await html2canvas(els.scheduleExportArea, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true
+      });
+      const link = document.createElement('a');
+      link.download = `horario-buap-sem${state.selectedSemester || ''}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (err) {
+      console.error(err);
+      alert('No se pudo generar la imagen. Intenta nuevamente.');
+    } finally {
+      els.btnDownloadImg.disabled = false;
+      els.btnDownloadImg.textContent = originalText;
+    }
+  });
+})();
