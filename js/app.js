@@ -24,6 +24,8 @@
 
   // Estado global de la aplicación
   const state = {
+    careerMode: 'preset', // 'preset' | 'custom'
+    selectedPresetId: CAREERS_CATALOG[0]?.id || 'custom',
     mapaFile: null,
     paFile: null,
     geminiKey: localStorage.getItem('sim_horario_gemini_key') || '',
@@ -50,6 +52,11 @@
       document.getElementById('step-2'),
       document.getElementById('step-3')
     ],
+    careerCard: document.getElementById('career-card'),
+    careerSelect: document.getElementById('career-select'),
+    careerPresetStatus: document.getElementById('career-preset-status'),
+    customMapaWrap: document.getElementById('custom-mapa-wrap'),
+    apiOptionalBox: document.getElementById('api-optional-box'),
     dropMapa: document.getElementById('drop-mapa'),
     dropPa: document.getElementById('drop-pa'),
     inputMapa: document.getElementById('input-mapa'),
@@ -130,18 +137,67 @@
     });
   });
 
-  // ==================== PASO 1: CARGA DE ARCHIVOS ====================
+  // ==================== PASO 1: CARRERA Y CARGA DE ARCHIVOS ====================
+  function updateAnalyzeButtonState() {
+    const hasCareerSource = state.careerMode === 'preset' || Boolean(state.mapaFile);
+    els.btnAnalyze.disabled = !(hasCareerSource && state.paFile);
+  }
+
+  function initCareerSelect() {
+    els.careerSelect.innerHTML = '';
+    for (const c of CAREERS_CATALOG) {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.carrera;
+      els.careerSelect.appendChild(opt);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = 'custom';
+    customOpt.textContent = '📄 Otra carrera: Subir Mapa Gráfico (PDF/Imagen)';
+    els.careerSelect.appendChild(customOpt);
+
+    els.careerSelect.addEventListener('change', () => {
+      const val = els.careerSelect.value;
+      if (val === 'custom') {
+        state.careerMode = 'custom';
+        els.careerPresetStatus.classList.add('hidden');
+        els.customMapaWrap.classList.remove('hidden');
+        els.apiOptionalBox.classList.remove('hidden');
+        els.careerCard.classList.toggle('has-file', Boolean(state.mapaFile));
+      } else {
+        state.careerMode = 'preset';
+        state.selectedPresetId = val;
+        const careerObj = CAREERS_CATALOG.find((c) => c.id === val);
+        const semCount = new Set(
+          (careerObj?.materias || []).map((m) => m.semestre).filter((s) => s !== null)
+        ).size;
+        els.careerPresetStatus.textContent = `✓ Plan cargado: ${semCount} semestres · ${careerObj?.materias?.length || 0} materias`;
+        els.careerPresetStatus.classList.remove('hidden');
+        els.customMapaWrap.classList.add('hidden');
+        els.apiOptionalBox.classList.add('hidden');
+        els.careerCard.classList.add('has-file');
+      }
+      updateAnalyzeButtonState();
+    });
+
+    // Disparar estado inicial
+    els.careerSelect.dispatchEvent(new Event('change'));
+  }
+
+  initCareerSelect();
+
   function setupDropzone(dropEl, inputEl, statusEl, type) {
     const handleFile = (file) => {
       if (!file) return;
       if (type === 'mapa') {
         state.mapaFile = file;
+        els.careerCard.classList.add('has-file');
       } else {
         state.paFile = file;
+        dropEl.classList.add('has-file');
       }
-      dropEl.classList.add('has-file');
       statusEl.textContent = `✓ ${file.name}`;
-      els.btnAnalyze.disabled = !(state.mapaFile && state.paFile);
+      updateAnalyzeButtonState();
     };
 
     dropEl.addEventListener('click', (e) => {
@@ -204,13 +260,36 @@
     els.progressText.textContent = text;
   }
 
+  function buildSemestersFromCareerJson(careerObj, paSubjects) {
+    const semesters = {};
+    for (const mat of careerObj.materias || []) {
+      if (mat.semestre === null || mat.semestre === undefined) continue;
+      const semKey = String(mat.semestre);
+      if (!semesters[semKey]) semesters[semKey] = [];
+      semesters[semKey].push(mat.nombre);
+
+      // Si el semestre tiene optativa disciplinar, agregar también optativas del catálogo que estén ofertadas en el PDF
+      if (mat.es_optativa_disciplinar && Array.isArray(careerObj.optativas_disciplinares)) {
+        for (const opt of careerObj.optativas_disciplinares) {
+          const match = SubjectMatcher.findBestPAOverlap(opt.nombre, paSubjects, 0.7);
+          if (match && !semesters[semKey].includes(opt.nombre)) {
+            semesters[semKey].push(opt.nombre);
+          }
+        }
+      }
+    }
+    return semesters;
+  }
+
   els.btnAnalyze.addEventListener('click', async () => {
-    if (!state.mapaFile || !state.paFile) return;
+    if (!state.paFile) return;
+    if (state.careerMode === 'custom' && !state.mapaFile) return;
+
     els.btnAnalyze.disabled = true;
-    updateProgress(5, 'Iniciando lectura de archivos...');
+    updateProgress(10, 'Leyendo horarios del PDF...');
 
     try {
-      // 1. Leer Programación Académica primero (texto limpio)
+      // 1. Leer Programación Académica (horarios)
       const paData = await PDFParser.parseProgramacionAcademica(state.paFile, updateProgress);
       state.paData = paData;
 
@@ -220,21 +299,27 @@
         );
       }
 
-      // 2. Leer Mapa Gráfico
-      const mapaResult = await PDFParser.parseMapaGrafico(
-        state.mapaFile,
-        paData.subjects,
-        state.geminiKey,
-        updateProgress
-      );
+      // 2. Cargar plan de estudios (precargado desde JSON o leído desde Mapa Gráfico)
+      if (state.careerMode === 'preset') {
+        const careerObj = CAREERS_CATALOG.find((c) => c.id === state.selectedPresetId);
+        state.mapaSemesters = buildSemestersFromCareerJson(careerObj, paData.subjects);
+        state.careerName = careerObj.carrera;
+      } else {
+        const mapaResult = await PDFParser.parseMapaGrafico(
+          state.mapaFile,
+          paData.subjects,
+          state.geminiKey,
+          updateProgress
+        );
+        state.mapaSemesters = mapaResult.semesters || {};
+        state.careerName = mapaResult.career || paData.career || 'Mi Carrera';
+      }
 
-      state.mapaSemesters = mapaResult.semesters || {};
-      state.careerName = mapaResult.career || paData.career || 'Mi Carrera';
       state.selectedSemester = null;
       state.recurseSubjects.clear();
       state.selectedGroups.clear();
 
-      updateProgress(100, '¡Listo! Archivos procesados correctamente.');
+      updateProgress(100, '¡Listo! Horarios cargados correctamente.');
       els.navSteps[1].disabled = false;
 
       renderStep2();
@@ -242,7 +327,7 @@
         els.progressWrap.classList.add('hidden');
         els.btnAnalyze.disabled = false;
         goToStep(2);
-      }, 350);
+      }, 300);
     } catch (err) {
       console.error(err);
       alert(`Ocurrió un problema al analizar los archivos:\n${err.message}`);
