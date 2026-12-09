@@ -1,12 +1,12 @@
 /**
  * app.js
- * Lógica principal del Simulador de Horarios BUAP
+ * Lógica principal del Simulador de Horarios Universitarios
  */
 
 (() => {
   // Paleta de colores vibrantes y legibles para las materias en el horario
   const COURSE_COLORS = [
-    { bg: '#005b8f', text: '#ffffff', border: '#003b5c' }, // Azul BUAP
+    { bg: '#005b8f', text: '#ffffff', border: '#003b5c' }, // Azul marino
     { bg: '#0d7a43', text: '#ffffff', border: '#064e2b' }, // Verde esmeralda
     { bg: '#7c3aed', text: '#ffffff', border: '#5b21b6' }, // Violeta
     { bg: '#c2410c', text: '#ffffff', border: '#9a3412' }, // Naranja terracota
@@ -26,7 +26,7 @@
   const state = {
     mapaFile: null,
     paFile: null,
-    geminiKey: localStorage.getItem('buap_sim_gemini_key') || '',
+    geminiKey: localStorage.getItem('sim_horario_gemini_key') || '',
     careerName: '',
     paData: null,         // { career, groups, subjects }
     mapaSemesters: {},    // { "1": ["Materia..."], "2": [...] }
@@ -190,10 +190,10 @@
   els.btnSaveKey.addEventListener('click', () => {
     state.geminiKey = els.geminiInput.value.trim();
     if (state.geminiKey) {
-      localStorage.setItem('buap_sim_gemini_key', state.geminiKey);
+      localStorage.setItem('sim_horario_gemini_key', state.geminiKey);
       els.apiKeyStatus.textContent = '✓ Clave guardada en tu navegador.';
     } else {
-      localStorage.removeItem('buap_sim_gemini_key');
+      localStorage.removeItem('sim_horario_gemini_key');
       els.apiKeyStatus.textContent = 'Clave eliminada. Se usará el modo automático sin API.';
     }
   });
@@ -216,7 +216,7 @@
 
       if (paData.groups.length === 0) {
         throw new Error(
-          'No se detectaron grupos en el PDF de Programación Académica. Verifica que sea el archivo de horarios BUAP.'
+          'No se detectaron grupos en el PDF de Programación Académica. Verifica que sea el archivo de horarios correcto.'
         );
       }
 
@@ -229,7 +229,7 @@
       );
 
       state.mapaSemesters = mapaResult.semesters || {};
-      state.careerName = mapaResult.career || paData.career || 'Carrera BUAP';
+      state.careerName = mapaResult.career || paData.career || 'Mi Carrera';
       state.selectedSemester = null;
       state.recurseSubjects.clear();
       state.selectedGroups.clear();
@@ -818,7 +818,7 @@
         useCORS: true
       });
       const link = document.createElement('a');
-      link.download = `horario-buap-sem${state.selectedSemester || ''}.png`;
+      link.download = `mi-horario-sem${state.selectedSemester || ''}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     } catch (err) {

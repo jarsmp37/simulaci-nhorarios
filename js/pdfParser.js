@@ -80,7 +80,7 @@ const PDFParser = (() => {
           detectedCareer = lineText;
         }
 
-        // Patrón BUAP: NRC | Clave | Materia | Secc | Dias | Hora | Profesor
+        // Patrón estándar: NRC | Clave | Materia | Secc | Dias | Hora | Profesor
         const match = lineText.match(
           /^(\d{4,6})\s+([A-Z]{2,6}\s*\d{3,4})\s+(.+?)\s+([A-Z0-9]{2,4})\s+([LAMJVS]{1,6})\s+(\d{2}:?\d{2}-\d{2}:?\d{2})\s+(.+)$/i
         );
@@ -90,7 +90,7 @@ const PDFParser = (() => {
           const [startRaw, endRaw] = horaRaw.split('-');
           const startMin = parseTimeStr(startRaw);
           let endMin = parseTimeStr(endRaw);
-          // BUAP usa 0859, 0959, etc. Redondeamos :59 al minuto siguiente para bloques exactos
+          // Formato 0859, 0959, etc. Redondeamos :59 al minuto siguiente para bloques exactos
           if (endMin % 60 === 59) endMin += 1;
 
           const days = diasRaw
@@ -154,7 +154,7 @@ const PDFParser = (() => {
     }
 
     return {
-      career: detectedCareer || 'Carrera BUAP',
+      career: detectedCareer || 'Mi Carrera',
       groups: Array.from(groupsByNrc.values()),
       subjects: Array.from(subjectsMap.values())
     };
@@ -201,7 +201,7 @@ const PDFParser = (() => {
     if (onProgress) onProgress(60, 'Analizando Mapa Gráfico con Gemini Vision...');
     const base64Data = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
 
-    const prompt = `Analiza este Mapa Gráfico curricular de la BUAP.
+    const prompt = `Analiza este Mapa Gráfico curricular universitario.
 Extrae TODAS las materias organizadas exactamente por su columna de Semestre (1, 2, 3, 4, 5, 6, 7, 8, 9, etc.).
 Ignora los números pequeños de créditos/horas debajo de cada materia (como "3 2 0 6").
 Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta, sin markdown ni texto extra:
@@ -482,7 +482,7 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta, sin markdown ni
     const w = canvas.width;
     const h = canvas.height;
 
-    // En los mapas gráficos BUAP, los semestres 1..9 están distribuidos horizontalmente
+    // En los mapas gráficos curriculares, los semestres 1..9 están distribuidos horizontalmente
     // entre ~13% y ~91% del ancho, y verticalmente entre ~11% y ~95% de la altura.
     const startX = Math.floor(w * 0.135);
     const endX = Math.floor(w * 0.905);

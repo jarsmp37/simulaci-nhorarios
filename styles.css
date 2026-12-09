@@ -1,11 +1,11 @@
 :root {
-  /* Paleta Institucional BUAP (Azul y Blanco) */
-  --buap-navy: #003b5c;
-  --buap-navy-dark: #00273e;
-  --buap-blue: #005b8f;
-  --buap-sky: #0072ce;
-  --buap-ice: #eef5fb;
-  --buap-ice-strong: #dceaf7;
+  /* Paleta Institucional (Azul y Blanco) */
+  --brand-navy: #003b5c;
+  --brand-navy-dark: #00273e;
+  --brand-blue: #005b8f;
+  --brand-sky: #0072ce;
+  --brand-ice: #eef5fb;
+  --brand-ice-strong: #dceaf7;
   --white: #ffffff;
   --bg-page: #f4f7fb;
   --text-main: #0f2537;
@@ -48,7 +48,7 @@ body {
 
 /* ==================== HEADER ==================== */
 .app-header {
-  background: linear-gradient(135deg, var(--buap-navy-dark) 0%, var(--buap-navy) 60%, var(--buap-blue) 100%);
+  background: linear-gradient(135deg, var(--brand-navy-dark) 0%, var(--brand-navy) 60%, var(--brand-blue) 100%);
   color: var(--white);
   padding: 14px 24px;
   box-shadow: 0 4px 14px rgba(0, 39, 62, 0.18);
@@ -91,9 +91,9 @@ body {
   letter-spacing: -0.02em;
 }
 
-.brand-buap {
+.brand-tag {
   background: var(--white);
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 0.88em;
@@ -139,7 +139,7 @@ body {
 
 .step-pill.active {
   background: var(--white);
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .step-num {
@@ -154,7 +154,7 @@ body {
 }
 
 .step-pill.active .step-num {
-  background: var(--buap-sky);
+  background: var(--brand-sky);
   color: var(--white);
 }
 
@@ -197,8 +197,8 @@ body {
 
 .pill-info {
   display: inline-block;
-  background: var(--buap-ice);
-  color: var(--buap-blue);
+  background: var(--brand-ice);
+  color: var(--brand-blue);
   font-weight: 700;
   font-size: 0.8rem;
   padding: 5px 12px;
@@ -210,7 +210,7 @@ body {
 .card h2 {
   margin: 0 0 8px;
   font-size: 1.6rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   letter-spacing: -0.02em;
 }
 
@@ -229,7 +229,7 @@ body {
 
 .upload-card {
   border: 2px dashed #b5cce2;
-  background: var(--buap-ice);
+  background: var(--brand-ice);
   border-radius: var(--radius-md);
   padding: 26px 20px;
   text-align: center;
@@ -239,8 +239,8 @@ body {
 
 .upload-card:hover,
 .upload-card.dragover {
-  border-color: var(--buap-sky);
-  background: var(--buap-ice-strong);
+  border-color: var(--brand-sky);
+  background: var(--brand-ice-strong);
   transform: translateY(-2px);
 }
 
@@ -255,7 +255,7 @@ body {
   height: 60px;
   border-radius: 16px;
   background: var(--white);
-  color: var(--buap-blue);
+  color: var(--brand-blue);
   display: grid;
   place-items: center;
   margin: 0 auto 14px;
@@ -269,7 +269,7 @@ body {
 .upload-card h3 {
   margin: 0 0 6px;
   font-size: 1.08rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .upload-hint {
@@ -303,7 +303,7 @@ body {
   cursor: pointer;
   font-size: 0.88rem;
   font-weight: 600;
-  color: var(--buap-blue);
+  color: var(--brand-blue);
 }
 
 .api-optional-content {
@@ -333,7 +333,7 @@ body {
 
 .progress-bar-bg {
   height: 10px;
-  background: var(--buap-ice-strong);
+  background: var(--brand-ice-strong);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -341,7 +341,7 @@ body {
 .progress-bar-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, var(--buap-navy), var(--buap-sky));
+  background: linear-gradient(90deg, var(--brand-navy), var(--brand-sky));
   transition: width 0.25s ease;
 }
 
@@ -349,7 +349,7 @@ body {
   margin: 8px 0 0;
   font-size: 0.88rem;
   font-weight: 600;
-  color: var(--buap-blue);
+  color: var(--brand-blue);
   text-align: center;
 }
 
@@ -386,25 +386,25 @@ body {
 }
 
 .btn-primary {
-  background: var(--buap-navy);
+  background: var(--brand-navy);
   color: var(--white);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--buap-sky);
+  background: var(--brand-sky);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(0, 114, 206, 0.28);
 }
 
 .btn-outline {
   background: var(--white);
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   border-color: #b9cde0;
 }
 
 .btn-outline:hover:not(:disabled) {
-  background: var(--buap-ice);
-  border-color: var(--buap-sky);
+  background: var(--brand-ice);
+  border-color: var(--brand-sky);
 }
 
 .btn-recurse {
@@ -436,8 +436,8 @@ body {
 }
 
 .btn-icon:hover {
-  background: var(--buap-ice);
-  color: var(--buap-navy);
+  background: var(--brand-ice);
+  color: var(--brand-navy);
 }
 
 .step-actions {
@@ -469,7 +469,7 @@ body {
 }
 
 .semester-btn {
-  background: var(--buap-ice);
+  background: var(--brand-ice);
   border: 2px solid var(--border-light);
   border-radius: var(--radius-md);
   padding: 16px 12px;
@@ -480,13 +480,13 @@ body {
 }
 
 .semester-btn:hover {
-  border-color: var(--buap-sky);
+  border-color: var(--brand-sky);
   transform: translateY(-2px);
 }
 
 .semester-btn.active {
-  background: var(--buap-navy);
-  border-color: var(--buap-navy);
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
   color: var(--white);
   box-shadow: 0 6px 16px rgba(0, 59, 92, 0.25);
 }
@@ -523,7 +523,7 @@ body {
 
 .preview-header h3 {
   margin: 0 0 2px;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .chips-container {
@@ -535,7 +535,7 @@ body {
 .subject-chip {
   background: var(--white);
   border: 1px solid #c7d9ea;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   padding: 7px 12px;
   border-radius: 999px;
   font-size: 0.86rem;
@@ -595,7 +595,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   font-size: 0.95rem;
 }
 
@@ -615,7 +615,7 @@ body {
 /* LEFT PANEL (Lista de materias disponibles) */
 .left-panel {
   background: var(--white);
-  border: 2px solid var(--buap-blue);
+  border: 2px solid var(--brand-blue);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   overflow: hidden;
@@ -634,7 +634,7 @@ body {
 }
 
 .panel-header {
-  background: var(--buap-navy);
+  background: var(--brand-navy);
   color: var(--white);
   padding: 14px 16px;
   display: flex;
@@ -648,7 +648,7 @@ body {
 }
 
 .count-pill {
-  background: var(--buap-sky);
+  background: var(--brand-sky);
   color: var(--white);
   font-size: 0.8rem;
   font-weight: 800;
@@ -671,7 +671,7 @@ body {
 }
 
 .search-box input:focus {
-  border-color: var(--buap-sky);
+  border-color: var(--brand-sky);
 }
 
 .filter-tabs {
@@ -683,9 +683,9 @@ body {
 
 .filter-tab {
   flex: 1;
-  background: var(--buap-ice);
+  background: var(--brand-ice);
   border: 1px solid transparent;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 700;
@@ -695,7 +695,7 @@ body {
 }
 
 .filter-tab.active {
-  background: var(--buap-blue);
+  background: var(--brand-blue);
   color: var(--white);
 }
 
@@ -743,13 +743,13 @@ body {
 }
 
 .subject-acc-header:hover {
-  background: var(--buap-ice);
+  background: var(--brand-ice);
 }
 
 .subject-acc-title {
   font-weight: 700;
   font-size: 0.9rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -805,8 +805,8 @@ body {
 }
 
 .group-item:hover {
-  border-color: var(--buap-sky);
-  background: var(--buap-ice);
+  border-color: var(--brand-sky);
+  background: var(--brand-ice);
 }
 
 .group-item.selected {
@@ -825,7 +825,7 @@ body {
   align-items: center;
   font-size: 0.8rem;
   font-weight: 800;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   margin-bottom: 3px;
 }
 
@@ -845,8 +845,8 @@ body {
 }
 
 .time-tag {
-  background: var(--buap-ice);
-  color: var(--buap-blue);
+  background: var(--brand-ice);
+  color: var(--brand-blue);
   padding: 2px 7px;
   border-radius: 4px;
   font-weight: 600;
@@ -878,21 +878,21 @@ body {
   align-items: center;
   margin-bottom: 16px;
   padding-bottom: 12px;
-  border-bottom: 2px solid var(--buap-ice-strong);
+  border-bottom: 2px solid var(--brand-ice-strong);
 }
 
 .schedule-doc-header h2 {
   margin: 0;
   font-size: 1.3rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .schedule-doc-header p {
   margin: 2px 0 0;
 }
 
-.buap-tag {
-  background: var(--buap-navy);
+.schedule-tag {
+  background: var(--brand-navy);
   color: var(--white);
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -916,7 +916,7 @@ body {
 }
 
 .grid-header-cell {
-  background: var(--buap-navy);
+  background: var(--brand-navy);
   color: var(--white);
   font-weight: 700;
   font-size: 0.86rem;
@@ -942,7 +942,7 @@ body {
   padding-top: 4px;
   font-size: 0.74rem;
   font-weight: 700;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   border-bottom: 1px solid #e2ecf5;
 }
 
@@ -1004,13 +1004,13 @@ body {
 .selected-summary-section {
   margin-top: 22px;
   padding-top: 16px;
-  border-top: 2px solid var(--buap-ice-strong);
+  border-top: 2px solid var(--brand-ice-strong);
 }
 
 .selected-summary-section h3 {
   margin: 0 0 12px;
   font-size: 1.04rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .selected-summary-grid {
@@ -1023,7 +1023,7 @@ body {
   grid-column: 1 / -1;
   color: var(--text-muted);
   font-size: 0.9rem;
-  background: var(--buap-ice);
+  background: var(--brand-ice);
   padding: 16px;
   border-radius: 8px;
   text-align: center;
@@ -1058,7 +1058,7 @@ body {
 .summary-name {
   font-weight: 800;
   font-size: 0.88rem;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .summary-prof {
@@ -1075,8 +1075,8 @@ body {
 
 .summary-nrc-badge {
   display: inline-block;
-  background: var(--buap-ice-strong);
-  color: var(--buap-navy);
+  background: var(--brand-ice-strong);
+  color: var(--brand-navy);
   font-weight: 800;
   font-size: 0.76rem;
   padding: 2px 7px;
@@ -1123,7 +1123,7 @@ body {
 
 .modal-header h3 {
   margin: 0 0 4px;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
 }
 
 .modal-header p {
@@ -1150,9 +1150,9 @@ body {
 
 .recurse-sem-group h4 {
   margin: 0 0 8px;
-  color: var(--buap-blue);
+  color: var(--brand-blue);
   font-size: 0.92rem;
-  border-bottom: 1px solid var(--buap-ice-strong);
+  border-bottom: 1px solid var(--brand-ice-strong);
   padding-bottom: 4px;
 }
 
@@ -1175,7 +1175,7 @@ body {
 }
 
 .recurse-option:hover {
-  background: var(--buap-ice);
+  background: var(--brand-ice);
 }
 
 .edit-sem-row {
@@ -1189,7 +1189,7 @@ body {
 .edit-sem-row label {
   display: block;
   font-weight: 800;
-  color: var(--buap-navy);
+  color: var(--brand-navy);
   margin-bottom: 6px;
   font-size: 0.9rem;
 }

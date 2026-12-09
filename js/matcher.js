@@ -1,7 +1,7 @@
 /**
  * matcher.js
  * Normalización y emparejamiento inteligente entre nombres del Mapa Gráfico
- * y nombres (a veces truncados o sin acentos) de la Programación Académica BUAP.
+ * y nombres (a veces truncados o sin acentos) de la Programación Académica.
  */
 
 const SubjectMatcher = (() => {

@@ -1,6 +1,6 @@
-# Simulador de Horarios BUAP
+# Simulador de Horarios Universitarios
 
-Aplicación web estática (100% en el navegador, lista para **GitHub Pages**) para armar horarios escolares de cualquier carrera de la **BUAP**.
+Aplicación web estática (100% en el navegador, lista para **GitHub Pages**) para armar horarios escolares de cualquier carrera universitaria.
 
 ## Características
 - **Carga de 2 archivos**: Mapa Gráfico de la carrera (PDF o imagen) y Programación Académica / Horarios (PDF).

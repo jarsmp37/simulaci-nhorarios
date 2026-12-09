@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Simulador de Horarios BUAP</title>
+  <title>Simulador de Horarios Universitarios</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -16,7 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 </head>
 <body>
-  <!-- Header Institucional BUAP -->
+  <!-- Header Principal -->
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
@@ -29,7 +29,7 @@
           </svg>
         </div>
         <div>
-          <h1>Simulador de Horarios <span class="brand-buap">BUAP</span></h1>
+          <h1>Simulador de Horarios <span class="brand-tag">PRO</span></h1>
           <p class="brand-sub">Arma tu horario sin choques de forma rápida y visual</p>
         </div>
       </div>
@@ -59,7 +59,7 @@
     <section id="step-1" class="step-section active">
       <div class="hero-card">
         <div class="hero-text">
-          <span class="pill-info">100% en tu navegador · Compatible con cualquier carrera BUAP</span>
+          <span class="pill-info">100% en tu navegador · Compatible con cualquier carrera</span>
           <h2>Paso 1: Sube tus dos archivos de la carrera</h2>
           <p>Necesitamos el <strong>Mapa Gráfico</strong> (para saber qué materias corresponden a cada semestre) y la <strong>Programación Académica</strong> (para ver los grupos, profesores y horarios disponibles).</p>
         </div>
@@ -194,7 +194,7 @@
         <div class="sim-topbar-left">
           <button type="button" class="btn btn-outline btn-small" id="btn-back-step2">← Cambiar semestre</button>
           <div class="sim-meta">
-            <strong id="sim-career-title">Simulador BUAP</strong>
+            <strong id="sim-career-title">Simulador de Horarios</strong>
             <span class="dot">•</span>
             <span id="sim-semester-label">Semestre 2</span>
           </div>
@@ -240,10 +240,10 @@
           <div id="schedule-export-area" class="schedule-export-area">
             <div class="schedule-doc-header">
               <div>
-                <h2 id="export-title">Mi Horario BUAP</h2>
+                <h2 id="export-title">Mi Horario</h2>
                 <p id="export-subtitle" class="muted">Lunes a Sábado · Simulación de carga académica</p>
               </div>
-              <div class="buap-tag">BUAP</div>
+              <div class="schedule-tag">HORARIO</div>
             </div>
 
             <!-- Tabla / Grid visual de Lunes a Sábado -->
