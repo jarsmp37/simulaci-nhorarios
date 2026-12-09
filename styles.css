@@ -25,12 +25,19 @@
   --shadow-md: 0 8px 24px rgba(0, 59, 92, 0.09);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg-page);
   color: var(--text-main);
@@ -222,7 +229,7 @@ body {
 /* ==================== UPLOAD CARDS ==================== */
 .upload-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 20px;
   margin-bottom: 22px;
 }
@@ -996,16 +1003,18 @@ body {
 }
 
 .schedule-grid-wrapper {
+  width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
 }
 
 .schedule-grid {
   display: grid;
-  grid-template-columns: 76px repeat(6, minmax(115px, 1fr));
+  grid-template-columns: 76px repeat(6, minmax(110px, 1fr));
   border: 1.5px solid #c3d5e6;
   border-radius: 10px;
-  overflow: hidden;
-  min-width: 760px;
+  min-width: 736px;
   background: var(--white);
 }
 
@@ -1019,11 +1028,21 @@ body {
   border-right: 1px solid rgba(255, 255, 255, 0.16);
 }
 
+.grid-header-cell:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 12;
+  background: var(--brand-navy);
+}
+
 .grid-header-cell:last-child {
   border-right: none;
 }
 
 .time-column {
+  position: sticky;
+  left: 0;
+  z-index: 10;
   background: #f4f8fc;
   border-right: 1.5px solid #c3d5e6;
 }
@@ -1065,6 +1084,8 @@ body {
   font-size: 0.75rem;
   line-height: 1.25;
   overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
   border-left: 4px solid rgba(0, 0, 0, 0.28);
   cursor: pointer;
@@ -1109,7 +1130,7 @@ body {
 
 .selected-summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 10px;
 }
 
@@ -1252,7 +1273,7 @@ body {
 
 .recurse-checkbox-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 8px;
 }
 
@@ -1297,4 +1318,197 @@ body {
   font-family: inherit;
   font-size: 0.84rem;
   resize: vertical;
+}
+
+/* ==================== RESPONSIVE MÓVIL (< 768px) ==================== */
+@media (max-width: 767px) {
+  .app-header {
+    padding: 12px 14px;
+    position: static;
+  }
+
+  .header-inner {
+    gap: 12px;
+  }
+
+  .brand h1 {
+    font-size: 1.08rem;
+  }
+
+  .brand-sub {
+    font-size: 0.76rem;
+  }
+
+  .stepper {
+    width: 100%;
+    justify-content: space-between;
+    padding: 4px 6px;
+    gap: 2px;
+    overflow-x: auto;
+  }
+
+  .step-pill {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 6px;
+    min-height: 44px;
+    font-size: 0.78rem;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .step-divider {
+    display: none;
+  }
+
+  .main-container {
+    padding: 12px;
+  }
+
+  .hero-card,
+  .card {
+    padding: 18px 14px;
+    border-radius: var(--radius-md);
+  }
+
+  .hero-text h2,
+  .card h2 {
+    font-size: 1.28rem;
+  }
+
+  /* Selectores, inputs y botones con área táctil mínima de 44px y 100% de ancho */
+  .career-select,
+  .semester-btn,
+  .filter-tab,
+  .btn,
+  .btn-auto,
+  .search-box input,
+  .subject-acc-header,
+  .group-item,
+  .recurse-option {
+    min-height: 44px;
+  }
+
+  .career-select,
+  .search-box input {
+    width: 100%;
+    font-size: 1rem; /* Evita zoom automático en iOS al enfocar */
+  }
+
+  .semester-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .semester-preview {
+    padding: 14px 12px;
+  }
+
+  .step-actions,
+  .step-actions.space-between {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .step-actions .btn {
+    width: 100%;
+  }
+
+  /* Barra superior del simulador */
+  .sim-topbar {
+    padding: 12px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sim-topbar-left,
+  .sim-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sim-topbar-right {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .sim-topbar-right #btn-download-img {
+    grid-column: 1 / -1;
+  }
+
+  /* Apilar panel izquierdo y horario */
+  .simulator-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .left-panel {
+    position: static;
+    max-height: none;
+    width: 100%;
+  }
+
+  .subjects-list {
+    max-height: 420px;
+  }
+
+  .filter-tabs {
+    width: 100%;
+  }
+
+  .filter-tab {
+    width: 100%;
+  }
+
+  .auto-schedule-btns {
+    grid-template-columns: 1fr;
+  }
+
+  /* Cuadrícula del horario con columna de Hora sticky */
+  .schedule-export-area {
+    padding: 14px 10px;
+  }
+
+  .schedule-doc-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .schedule-doc-header h2 {
+    font-size: 1.1rem;
+  }
+
+  .schedule-grid {
+    grid-template-columns: 62px repeat(6, minmax(110px, 1fr));
+    min-width: 722px;
+  }
+
+  .time-slot-label {
+    font-size: 0.7rem;
+  }
+
+  .schedule-block {
+    font-size: 0.75rem;
+    padding: 5px 6px;
+  }
+
+  /* Modales en pantalla pequeña */
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    max-height: 92vh;
+  }
+
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding: 14px;
+  }
+
+  .modal-footer .btn {
+    width: 100%;
+  }
 }
